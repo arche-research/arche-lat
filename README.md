@@ -9,13 +9,13 @@
 
 ## The `Arche` Post-Quantum Verification Suite (Three Orthogonal Pillars)
 
-`ArcheLat` is **Pillar II** of the clean-room `Arche` Lean 4 post-quantum verification suite:
+`ArcheLat` is **Pillar II** of the clean-room `Arche` Lean 4.36.0 post-quantum verification suite (`17,577` total Lean LOC, `181/181` declarations audited strictly over Lean 4's foundational axioms `{propext, Classical.choice, Quot.sound}` — zero `sorry`, zero `Float`/`Real`, zero `native_decide`):
 
 | Pillar | Project | Orthogonal Domain | Mathematical Foundation & Cross-Pillar Bridge |
 | :--- | :--- | :--- | :--- |
-| **Pillar I** | `ArcheFold` | Code-Based IOPP & Proximity (`Folded-RS` SNARKs) | KoalaBear $\mathbb{F}_{p^{12}}$ arc-sampled Folded-RS MCA ($\leftrightarrow$ bridged to Pillar II via `Northstar`) |
-| **Pillar II** | **`ArcheLat`** *(this repo)* | **Lattice Folding & Verifiable FHE** | Cyclotomic $R_q = \mathbb{Z}_q[X]/(X^d+1)$, tight challenges, Rényi-2 blinding & `Northstar` KoalaBear bridge |
-| **Pillar III** | `ArcheFN` | NIST FIPS 206 Signatures (`FN-DSA` / Falcon) | Zero-float `Q64.64` NTRU fixed-point signing ($\leftrightarrow$ shares pure-$\mathbb{Q}$ Rényi-2 calculus with Pillar II) |
+| **Pillar I** | [`ArcheFold`](https://github.com/arche-research/arche-fold) (`v1.1.0`) | Code-Based IOPP & Proximity (`Folded-RS` SNARKs) | KoalaBear $\mathbb{F}_{p^{12}}$ arc-sampled Folded-RS MCA (`5,465` LOC, `37/37` thms; $\leftrightarrow$ bridged to Pillar II via `Northstar`) |
+| **Pillar II** | **[`ArcheLat`](https://github.com/arche-research/arche-lat)** *(this repo, `v1.0.0`)* | **Lattice Folding & Verifiable FHE** | Cyclotomic $R_q = \mathbb{Z}_q[X]/(X^d+1)$, tight challenges, Rényi-2 blinding & `Northstar` KoalaBear bridge (`6,037` LOC, `68/68` decls) |
+| **Pillar III** | [`ArcheFN`](https://github.com/arche-research/arche-fn) (`v1.0.0`) | NIST FIPS 206 Signatures (`FN-DSA` / Falcon) | Zero-float `Q64.64` NTRU fixed-point signing (`6,075` LOC, `76/76` thms; $\leftrightarrow$ shares pure-$\mathbb{Q}$ Rényi-2 calculus with Pillar II) |
 
 ## Overview
 
@@ -162,16 +162,18 @@ Every declaration below is audited in [`ArcheLat/AxiomAudit.lean`](ArcheLat/Axio
 
 | Blinding Regime | Blinding Scale `σ` | Base-32 Digit Vectors `k` | Ajtai Digit Commitments | Prover + Monomial Check + Commit Latency | Compression / Speedup |
 | :--- | :--- | ---: | ---: | ---: | :--- |
-| Statistical Flooding Baseline | `2^138` (`2^128 * B_w`) | `28` | `28` | `12,667 us` (`12,667,724 ns`) | `1.00×` baseline |
-| **`ArcheLat` Rényi-2 Blind Folding** | **`2^24` (`2^14 * B_w`)** | **`5`** | **`5`** | **`2,161 us` (`2,161,545 ns`)** | **`5.60×` fewer commitments, `5.86×` faster** |
+| Statistical Flooding Baseline | `2^138` (`2^128 * B_w`) | `28` | `28` | `12,668 us` (`12,667,724 ns`) | `1.00×` baseline |
+| **`ArcheLat` Rényi-2 Blind Folding** | **`2^24` (`2^14 * B_w`)** | **`5`** | **`5`** | **`2,162 us` (`2,161,545 ns`)** | **`5.60×` fewer commitments, `5.86×` faster** |
 
 #### 3. Cyclotomic Ring, `Symphony` `L = 16` Folding & `Northstar` KoalaBear `F_{p^12}` Sumcheck
+
+*Note: Verifier timings measure an uncached Transparent Parity Verifier performing full algebraic recomputation for differential soundness auditing, prior to outer PCS compression via `ArcheFold`.*
 
 | Operation / Protocol | Parameters | Prover / Op Latency | Verifier Latency | Algebraic Guarantee |
 | :--- | :--- | ---: | ---: | :--- |
 | `CycPoly<64>::mul_negacyclic` | `d = 64`, exact `i128` | `9.96 us` (`9,956 ns`) | — | Exact `Z[X]/(X^64 + 1)` |
 | `CycPoly<128>::mul_negacyclic` | `d = 128`, exact `i128` | `41.82 us` (`41,823 ns`) | — | Exact `Z[X]/(X^128 + 1)` |
-| `Symphony` `L = 16` High-Arity Fold | `d = 64, κ = 2, n = 4, C_{64,47}` | `397 us` (`397,162 ns`) | `842 us` (`842,814 ns`) | `‖w_fold‖_∞ ≤ 12,032 ≤ 16,912` (`k = 3`) |
+| `Symphony` `L = 16` High-Arity Fold | `d = 64, κ = 2, n = 4, C_{64,47}` | `397 us` (`397,162 ns`) | `843 us` (`842,814 ns`) | `‖w_fold‖_∞ ≤ 12,032 ≤ 16,912` (`k = 3`) |
 | `Northstar` Sumcheck (`N = 64`) | KoalaBear `F_{p^12}` (`c = 4`) | `178 us` (`178,033 ns`) | `263 us` (`263,297 ns`) | `P_α = X R + (X^64 - 1) Q`, `deg(R) < 63` |
 | `Northstar` Sumcheck (`N = 256`) | KoalaBear `F_{p^12}` (`c = 4`) | `765 us` (`765,994 ns`) | `1,015 us` (`1,015,155 ns`) | `P_α = X R + (X^256 - 1) Q`, `deg(R) < 255` |
 | `Northstar` Sumcheck (`N = 1024`) | KoalaBear `F_{p^12}` (`c = 4`) | `3,168 us` (`3,168,705 ns`) | `4,061 us` (`4,061,569 ns`) | `P_α = X R + (X^1024 - 1) Q`, `deg(R) < 1023` |
