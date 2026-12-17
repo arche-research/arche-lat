@@ -4,6 +4,9 @@ title: "ArcheLat: Pure-Integer Lean 4 Verification and #![no_std] Reference Engi
 type: software
 version: "1.0.0"
 date-released: "2026-12-17"
+repository-code: "https://github.com/arche-research/arche-lat"
+url: "https://github.com/arche-research/arche-lat"
+doi: "10.5281/zenodo.25324727"
 license: Apache-2.0
 authors:
   - family-names: "Dong"
