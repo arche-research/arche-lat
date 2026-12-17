@@ -2,7 +2,8 @@
 
 **Pure-Integer Lean 4.36.0 Formal Verification & `#![no_std]` Prover/Verifier Reference Engine for Cyclotomic Lattice Folding, Tight Challenge Sets, Rényi-2 Blind Folding & `Northstar` KoalaBear Bridges**
 
-- **Author:** Stella Tingjin Dong (Independent Researcher, ORCID: [0009-0003-0636-4761](https://orcid.org/0009-0003-0636-4761))
+- **Author:** Stella Tingjin Dong (Arche Research, ORCID: [0009-0003-0636-4761](https://orcid.org/0009-0003-0636-4761))
+- **Website & Commercial Inquiries:** [arche-research.org](https://arche-research.org) · [Enterprise Licensing, Custom Audits & PQ Migration](https://arche-research.org/#engage) · [`enterprise@arche-research.org`](mailto:enterprise@arche-research.org) · Grants: [`grants@arche-research.org`](mailto:grants@arche-research.org)
 - **Toolchain:** Lean `v4.36.0` + Mathlib `v4.36.0` (`6,037` LOC, `68/68` foundationally audited declarations) & Rust `edition = "2021"` (`4,191` LOC, `#![no_std]`, `#![forbid(unsafe_code)]`, zero crate dependencies, zero IEEE-754 arithmetic)
 - **License:** Dual-licensed under `Apache-2.0 OR MIT` ([`LICENSE-APACHE`](LICENSE-APACHE), [`LICENSE-MIT`](LICENSE-MIT))
 - **Technical Specification:** [`docs/ARCHELAT_TECHNICAL_NOTE.md`](docs/ARCHELAT_TECHNICAL_NOTE.md)
@@ -205,6 +206,15 @@ Every declaration audited by `lake env lean -DwarningAsError=true ArcheLat/Axiom
 3. Wilson Nguyen and Srinath Setty, *Neo: Lattice-based folding scheme for CCS over small fields and pay-per-bit commitments*, IACR Cryptology ePrint Archive `2025/294` (and *SuperNeo*, `2026/242`), 2025--2026.
 4. Luca Dall'Ava, *LatticeBlindFold: A Lattice-Based Analogue of NovaBlindFold*, IACR Cryptology ePrint Archive `2026/1857`, September 2026.
 5. Yeoh Wei Zhu, Shaltiel Eloul, Yash Satsangi, and Rob Otter, *Northstar: Efficient Verifiable Negacyclic Polynomial Arithmetic with Applications to Encrypted Lattice-based Multi-Asset ERC-20 and Verifiable FHE*, `arXiv:2611.34417` (Financial Cryptography and Data Security -- FC 2027), November 2026.
+
+## Enterprise Licensing, Custom Formal Verification & Grants
+
+The reference Lean 4 proofs and portable scalar `#![no_std]` Rust engine in this repository are dual-licensed under `Apache-2.0 OR MIT`. For commercial deployment, protocol audits, or milestone sponsorship, engage **Arche Research** directly:
+
+- **Custom Formal Verification & Protocol Mechanization:** Zero-`sorry` Lean 4 verification for cyclotomic folding schemes, Module-SIS/LWE parameter certification, and verifiable FHE circuits.
+- **Commercial SIMD/GPU Backends & Enterprise SLAs:** Production-hardened `AVX-512` / `NEON` / `Metal` / `CUDA` lattice-folding backends, `wasm32` client verifiers, and commercial support/indemnification packages.
+- **Public-Goods Ecosystem Grants:** Direct sponsorship for Milestones M1–M4 in [`docs/ARCHELAT_TECHNICAL_NOTE.md`](docs/ARCHELAT_TECHNICAL_NOTE.md) (ZK-IVC prover + outer PCS, QROM Fiat-Shamir Lean proofs, verifiable FHE/ERC-20, and hardware-accelerated `ArcheLat-CAVP`).
+- **Contact:** [arche-research.org/#engage](https://arche-research.org/#engage) · Enterprise & Licensing: [`enterprise@arche-research.org`](mailto:enterprise@arche-research.org) · Grants: [`grants@arche-research.org`](mailto:grants@arche-research.org) · Security: [`security@arche-research.org`](mailto:security@arche-research.org)
 
 ## Citation
 
