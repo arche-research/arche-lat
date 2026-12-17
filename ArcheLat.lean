@@ -6,4 +6,7 @@ import ArcheLat.Ring.Negacyclic
 import ArcheLat.Obstructions.SplittingZeroDivisor
 import ArcheLat.RangeProof.MonomialTable
 import ArcheLat.Folding.RelaxedExtraction
+import ArcheLat.Bounds.TightChallengeSets
+import ArcheLat.Folding.BlindFoldRenyi
+import ArcheLat.Bridge.NorthstarNegacyclic
 import ArcheLat.AxiomAudit

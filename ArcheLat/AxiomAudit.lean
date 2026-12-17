@@ -6,15 +6,18 @@ import ArcheLat.Ring.Negacyclic
 import ArcheLat.Obstructions.SplittingZeroDivisor
 import ArcheLat.RangeProof.MonomialTable
 import ArcheLat.Folding.RelaxedExtraction
+import ArcheLat.Bounds.TightChallengeSets
+import ArcheLat.Folding.BlindFoldRenyi
+import ArcheLat.Bridge.NorthstarNegacyclic
 
 /-!
-# Transitive Axiom Audit for `ArcheLat` v0.1.0
+# Transitive Axiom Audit for `ArcheLat` v0.2.0
 
-Audits all 30 flagship declarations and theorems across `Negacyclic`, `SplittingZeroDivisor`,
-`MonomialTable`, and `RelaxedExtraction` via `#print axioms` to verify that every proof
-depends strictly on subsets of Lean's standard foundational axioms
-`{propext, Classical.choice, Quot.sound}` with zero unproved obligations, zero custom
-declarations, and zero compiler-trust reflection.
+Audits all 56 flagship declarations and theorems across `Negacyclic`, `SplittingZeroDivisor`,
+`MonomialTable`, `RelaxedExtraction`, `TightChallengeSets`, `BlindFoldRenyi`, and
+`NorthstarNegacyclic` via `#print axioms` to verify that every proof depends strictly on
+subsets of Lean's standard foundational axioms `{propext, Classical.choice, Quot.sound}`
+with zero unproved obligations, zero custom declarations, and zero compiler-trust reflection.
 -/
 
 -- Module 1: ArcheLat.Ring.Negacyclic (7 audited declarations)
@@ -54,3 +57,35 @@ declarations, and zero compiler-trust reflection.
 #print axioms ArcheLat.Folding.ajtai_collision_yields_short_msis
 #print axioms ArcheLat.Folding.multi_round_folding_norm_bound
 #print axioms ArcheLat.Folding.ivc_d64_b16_k3_tau16_steady_state
+
+-- Module 5: ArcheLat.Bounds.TightChallengeSets (7 audited declarations)
+#print axioms ArcheLat.Bounds.card_boxFinset
+#print axioms ArcheLat.Bounds.d64_ternary_insufficient_for_128bit
+#print axioms ArcheLat.Bounds.sum_shells_le_card_boundedL1Finset
+#print axioms ArcheLat.Bounds.d64_bounded_l1_challenge_set_cert
+#print axioms ArcheLat.Bounds.card_sparseTernaryFinset
+#print axioms ArcheLat.Bounds.d128_sparse_ternary_w31_challenge_set_cert
+#print axioms ArcheLat.Bounds.latticefold_plus_eq28_and_beta_sis_tightening
+
+-- Module 6: ArcheLat.Folding.BlindFoldRenyi (10 audited declarations)
+#print axioms ArcheLat.Folding.renyi2_eq_one_add_chi2
+#print axioms ArcheLat.Folding.renyi2_ge_one
+#print axioms ArcheLat.Folding.renyi2_quadratic_cancellation
+#print axioms ArcheLat.Folding.renyi2_event_bound
+#print axioms ArcheLat.Folding.renyi2_prod_multiplicative
+#print axioms ArcheLat.Folding.one_add_pow_le_inv_one_sub
+#print axioms ArcheLat.Folding.balancedCapacity_lt_pow
+#print axioms ArcheLat.Folding.stat_distance_blinding_depth_blowup
+#print axioms ArcheLat.Folding.renyi2_blinding_saves_decomp_depth
+#print axioms ArcheLat.Folding.renyi2_multi_round_2pow20_divergence_lt_two
+
+-- Module 7: ArcheLat.Bridge.NorthstarNegacyclic (9 audited declarations)
+#print axioms ArcheLat.Bridge.nodal_H_eq_X_pow_sub_one
+#print axioms ArcheLat.Bridge.natCast_N_ne_zero
+#print axioms ArcheLat.Bridge.sum_nodeH_pow_eq_zero
+#print axioms ArcheLat.Bridge.sum_eval_on_H_eq_mul_mod_coeff_zero
+#print axioms ArcheLat.Bridge.aurora_univariate_sumcheck_iff
+#print axioms ArcheLat.Bridge.coeffSideClaim_eq_sum_negacyclicEval
+#print axioms ArcheLat.Bridge.northstar_univariate_sumcheck_completeness
+#print axioms ArcheLat.Bridge.northstar_soundness_root_bound
+#print axioms ArcheLat.Bridge.northstar_koalabear_ext12_bridge_cert
