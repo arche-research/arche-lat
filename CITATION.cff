@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+message: "If you use ArcheLat in academic research, cryptographic engineering, or zero-knowledge proof standardization, please cite it using the metadata below."
+title: "ArcheLat: Pure-Integer Lean 4 Verification and #![no_std] Reference Engine for Cyclotomic Lattice Folding, Renyi-2 Blind Folding, and Negacyclic NTT Sumcheck Bridges"
+type: software
+version: "1.0.0"
+date-released: "2026-12-17"
+license: Apache-2.0
+authors:
+  - family-names: "Dong"
+    given-names: "Stella Tingjin"
+    affiliation: "Independent Researcher"
+    orcid: "https://orcid.org/0009-0003-0636-4761"
+keywords:
+  - "post-quantum cryptography"
+  - "lattice-based folding"
+  - "cyclotomic rings"
+  - "Module-SIS"
+  - "Renyi divergence"
+  - "univariate sumcheck"
+  - "KoalaBear"
+  - "Lean 4"
+  - "formal verification"
+abstract: >-
+  Clean-room pure-integer and pure-rational Lean 4.36.0 formalization (6,037 LOC across 10 .lean
+  files, 68 foundationally audited declarations) and companion zero-dependency #![no_std] Rust
+  prover/verifier reference engine (arche-lat-core v1.0.0, 4,191 LOC) for power-of-two cyclotomic
+  lattice folding over Z[X]/(X^d + 1) and (Z/qZ)[X]/(X^d + 1). Formalizes exact l_1-to-l_inf
+  negacyclic operator bounds, the full-splitting NTT vs. challenge-invertibility zero-divisor
+  obstruction on 31-bit KoalaBear (p = 2,130,706,433) alongside constructive partial-splitting
+  strong-sampling invertibility, bit-free monomial-table range extraction, tight >128-bit challenge
+  sets C_{64,47} and C_{128,31} reducing Module-SIS slack by 2.04x to 4.13x and saving a balanced
+  decomposition digit in 3-to-1 and 16-to-1 high-arity folding, Renyi-2 blind folding compressing
+  base-32 witness decomposition depth by 5.6x (k = 28 down to k = 5) across 2^20 rounds with <1
+  bit of cumulative security loss, and the Northstar univariate negacyclic Coefficient <-> NTT
+  sumcheck bridge over Rabin-certified KoalaBear degree-12 extension fields.

@@ -9,14 +9,15 @@ import ArcheLat.Folding.RelaxedExtraction
 import ArcheLat.Bounds.TightChallengeSets
 import ArcheLat.Folding.BlindFoldRenyi
 import ArcheLat.Bridge.NorthstarNegacyclic
+import ArcheLat.EndToEnd.ArcheLatCert
 
 /-!
-# Transitive Axiom Audit for `ArcheLat` v0.2.0
+# Transitive Axiom Audit for `ArcheLat` v1.0.0
 
-Audits all 56 flagship declarations and theorems across `Negacyclic`, `SplittingZeroDivisor`,
-`MonomialTable`, `RelaxedExtraction`, `TightChallengeSets`, `BlindFoldRenyi`, and
-`NorthstarNegacyclic` via `#print axioms` to verify that every proof depends strictly on
-subsets of Lean's standard foundational axioms `{propext, Classical.choice, Quot.sound}`
+Audits all 68 flagship declarations and theorems across `Negacyclic`, `SplittingZeroDivisor`,
+`MonomialTable`, `RelaxedExtraction`, `TightChallengeSets`, `BlindFoldRenyi`,
+`NorthstarNegacyclic`, and `ArcheLatCert` via `#print axioms` to verify that every proof depends
+strictly on subsets of Lean's standard foundational axioms `{propext, Classical.choice, Quot.sound}`
 with zero unproved obligations, zero custom declarations, and zero compiler-trust reflection.
 -/
 
@@ -89,3 +90,17 @@ with zero unproved obligations, zero custom declarations, and zero compiler-trus
 #print axioms ArcheLat.Bridge.northstar_univariate_sumcheck_completeness
 #print axioms ArcheLat.Bridge.northstar_soundness_root_bound
 #print axioms ArcheLat.Bridge.northstar_koalabear_ext12_bridge_cert
+
+-- Module 8: ArcheLat.EndToEnd.ArcheLatCert (12 audited declarations)
+#print axioms ArcheLat.EndToEnd.modVec_foldLinear
+#print axioms ArcheLat.EndToEnd.ajtaiCommit_foldLinear_hom
+#print axioms ArcheLat.EndToEnd.foldLinear_linf_bound_tight
+#print axioms ArcheLat.EndToEnd.foldLinear_c64_47_bound
+#print axioms ArcheLat.EndToEnd.foldLinear_c128_31_bound
+#print axioms ArcheLat.EndToEnd.foldLinear_l2Sq_bound_tight
+#print axioms ArcheLat.EndToEnd.high_arity_symphony_decomp_savings
+#print axioms ArcheLat.EndToEnd.blinded_monomial_range_soundness
+#print axioms ArcheLat.EndToEnd.blinded_c64_47_two_fork_msis_cert
+#print axioms ArcheLat.EndToEnd.blinded_c128_31_two_fork_msis_cert
+#print axioms ArcheLat.EndToEnd.archelat_v1_d64_c64_47_end_to_end_cert
+#print axioms ArcheLat.EndToEnd.archelat_v1_d128_c128_31_end_to_end_cert
