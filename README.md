@@ -20,7 +20,7 @@
 
 ## Orthogonal Verification Topology & Crypto-Agility (`Arche` Series I)
 
-`ArcheLat` is **Pillar II** of [`Arche`](https://github.com/arche-research) Series I (`17,577` total Lean 4.36.0 LOC, `181/181` declarations audited strictly over `{propext, Classical.choice, Quot.sound}` — zero `sorry`, zero `Float`/`Real`, zero `native_decide`):
+`ArcheLat` is **`Series I · 02`** of [`Arche`](https://github.com/arche-research) (`17,577` total Lean 4.36.0 LOC, `181/181` declarations audited strictly over `{propext, Classical.choice, Quot.sound}` — zero `sorry`, zero `Float`/`Real`, zero `native_decide`):
 
 <p align="center">
   <a href="https://arche-research.org/#trilogy">
@@ -28,13 +28,13 @@
   </a>
 </p>
 
-| Pillar | Project | Orthogonal Domain | Mathematical Foundation & Cross-Pillar Bridge |
+| ID | Project | Orthogonal Domain | Mathematical Foundation & Cross-Artifact Bridge |
 | :--- | :--- | :--- | :--- |
-| **Pillar I** | [`ArcheFold`](https://github.com/arche-research/arche-fold) (`v1.1.0`) | Information-Theoretic Code-Based IOPP (`Folded-RS`) | KoalaBear F<sub>p<sup>12</sup></sub> arc-sampled Folded-RS MCA (`5,465` LOC, `37/37` thms; ↔ bridged to Pillar II via `Northstar`) |
-| **Pillar II** | **[`ArcheLat`](https://github.com/arche-research/arche-lat)** *(this repo, `v1.0.0`)* | **Cyclotomic Lattice Folding & Verifiable FHE** | Cyclotomic R<sub>q</sub> = ℤ<sub>q</sub>[X]/(X<sup>d</sup>+1), tight challenges (`4.13×`), Rényi-2 blinding (`k=28→5`, `5.86×` faster) & `Northstar` F<sub>p<sup>12</sup></sub> bridge (`6,037` LOC, `68/68` decls) |
-| **Pillar III** | [`ArcheFN`](https://github.com/arche-research/arche-fn) (`v1.0.0`) | NIST FIPS 206 Zero-Float Signatures (`FN-DSA`) | Zero-float `Q64.64` NTRU fixed-point signing (`2⁵⁵→2⁹⁶` sigs, `563/27.5 μs`, `6,075` LOC, `76/76` thms; ↔ shares pure-ℚ Rényi-2 calculus with Pillar II) |
+| **`I-01`** | [`ArcheFold`](https://github.com/arche-research/arche-fold) (`v1.1.0`) | Information-Theoretic Code-Based IOPP (`Folded-RS`) | KoalaBear F<sub>p<sup>12</sup></sub> arc-sampled Folded-RS MCA (`5,465` LOC, `37/37` thms; ↔ bridged to `I-02` via `Northstar`) |
+| **`I-02`** | **[`ArcheLat`](https://github.com/arche-research/arche-lat)** *(this repo, `v1.0.0`)* | **Cyclotomic Lattice Folding & Verifiable FHE** | Cyclotomic R<sub>q</sub> = ℤ<sub>q</sub>[X]/(X<sup>d</sup>+1), tight challenges (`4.13×`), Rényi-2 blinding (`k=28→5`, `5.86×` faster) & `Northstar` F<sub>p<sup>12</sup></sub> bridge (`6,037` LOC, `68/68` decls) |
+| **`I-03`** | [`ArcheFN`](https://github.com/arche-research/arche-fn) (`v1.0.0`) | NIST FIPS 206 Zero-Float Signatures (`FN-DSA`) | Zero-float `Q64.64` NTRU fixed-point signing (`2⁵⁵→2⁹⁶` sigs, `563/27.5 μs`, `6,075` LOC, `76/76` thms; ↔ shares pure-ℚ Rényi-2 calculus with `I-02`) |
 
-> **Architecture Note — Homologous Verification Kernel, Heterogeneous Crypto-Agility:** All three Series I pillars share one Lean 4.36.0 bare-kernel verification substrate while decoupling hardness assumptions. In the **Nominal Performance Regime** (`Lattice + Code-Based IOPP`), `ArcheFN` + `ArcheLat` + `ArcheFold` maximize bandwidth and latency efficiency. In a **Lattice-Fallback Regime** (`Lattice-Free: Code + Hash`), because **`ArcheFold` itself is information-theoretically sound—assuming neither lattices nor hashes in its core proof** (symmetric hashing enters only via Merkle/Fiat–Shamir SNARK compilation)—systems can decouple `ArcheLat` and `ArcheFN` while retaining the same Lean 4 trust base and pairing `ArcheFold` with hash-based signature primitives.
+> **Architecture Note — Homologous Verification Kernel, Heterogeneous Crypto-Agility:** All three Series I artifacts share one Lean 4.36.0 bare-kernel verification substrate while decoupling hardness assumptions. In the **Nominal Performance Regime** (`Lattice + Code-Based IOPP`), `ArcheFN` + `ArcheLat` + `ArcheFold` maximize bandwidth and latency efficiency. In a **Lattice-Fallback Regime** (`Lattice-Free: Code + Hash`), because **`ArcheFold` itself is information-theoretically sound—assuming neither lattices nor hashes in its core proof** (symmetric hashing enters only via Merkle/Fiat–Shamir SNARK compilation)—systems can decouple `ArcheLat` and `ArcheFN` while retaining the same Lean 4 trust base and pairing `ArcheFold` with hash-based signature primitives.
 
 ## Overview
 
