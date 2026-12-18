@@ -2,8 +2,8 @@
 
 **Pure-Integer Lean 4.36.0 Formal Verification & `#![no_std]` Prover/Verifier Reference Engine for Cyclotomic Lattice Folding, Tight Challenge Sets, Rényi-2 Blind Folding & `Northstar` KoalaBear Bridges**
 
-- **Founder & Principal Architect:** Stella Tingjin Dong (Arche & Logos Research · Universal Axioms, Deterministic Causal Runtimes & Machine-Verified Systems · ORCID: [0009-0003-0636-4761](https://orcid.org/0009-0003-0636-4761))
-- **Website & Commercial Inquiries:** [arche-research.org](https://arche-research.org) · [Logos (Universal Causal Runtime, Launching April 2027)](https://arche-research.org/#mandate) · [Enterprise & Grants](https://arche-research.org/#engage) · [`enterprise@arche-research.org`](mailto:enterprise@arche-research.org)
+- **Founder & Principal Architect:** Stella Tingjin Dong (Arche Research · Universal Axioms, Formal Verification & Machine-Verified Systems · ORCID: [0009-0003-0636-4761](https://orcid.org/0009-0003-0636-4761))
+- **Website & Commercial Inquiries:** [arche-research.org](https://arche-research.org) · [Enterprise Licensing, Custom Audits & PQ Migration](https://arche-research.org/#engage) · [`enterprise@arche-research.org`](mailto:enterprise@arche-research.org) · Grants: [`grants@arche-research.org`](mailto:grants@arche-research.org)
 - **Toolchain:** Lean `v4.36.0` + Mathlib `v4.36.0` (`6,037` LOC, `68/68` foundationally audited declarations) & Rust `edition = "2021"` (`4,191` LOC, `#![no_std]`, `#![forbid(unsafe_code)]`, zero crate dependencies, zero IEEE-754 arithmetic)
 - **License:** Dual-licensed under `Apache-2.0 OR MIT` ([`LICENSE-APACHE`](LICENSE-APACHE), [`LICENSE-MIT`](LICENSE-MIT))
 - **Archival DOI:** [`10.5281/zenodo.25324727`](https://doi.org/10.5281/zenodo.25324727) (Concept DOI: [`10.5281/zenodo.25324726`](https://doi.org/10.5281/zenodo.25324726))
@@ -227,7 +227,7 @@ Every declaration audited by `lake env lean -DwarningAsError=true ArcheLat/Axiom
 
 ## Enterprise Licensing, Custom Formal Verification & Grants
 
-The reference Lean 4 proofs and portable scalar `#![no_std]` Rust engine in this repository are dual-licensed under `Apache-2.0 OR MIT`. For commercial deployment, protocol audits, `Logos` Early Access (April 2027), or milestone sponsorship, engage **Arche & Logos Research** directly:
+The reference Lean 4 proofs and portable scalar `#![no_std]` Rust engine in this repository are dual-licensed under `Apache-2.0 OR MIT`. For commercial deployment, protocol audits, or milestone sponsorship, engage **Arche Research** directly:
 
 - **Custom Formal Verification & Protocol Mechanization:** Zero-`sorry` Lean 4 verification for cyclotomic folding schemes, Module-SIS/LWE parameter certification, and verifiable FHE circuits.
 - **Commercial SIMD/GPU Backends & Enterprise SLAs:** Production-hardened `AVX-512` / `NEON` / `Metal` / `CUDA` lattice-folding backends, `wasm32` client verifiers, and commercial support/indemnification packages.
