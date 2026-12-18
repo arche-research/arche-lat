@@ -2,22 +2,39 @@
 
 **Pure-Integer Lean 4.36.0 Formal Verification & `#![no_std]` Prover/Verifier Reference Engine for Cyclotomic Lattice Folding, Tight Challenge Sets, Rényi-2 Blind Folding & `Northstar` KoalaBear Bridges**
 
-- **Author:** Stella Tingjin Dong (Arche Research, ORCID: [0009-0003-0636-4761](https://orcid.org/0009-0003-0636-4761))
-- **Website & Commercial Inquiries:** [arche-research.org](https://arche-research.org) · [Enterprise Licensing, Custom Audits & PQ Migration](https://arche-research.org/#engage) · [`enterprise@arche-research.org`](mailto:enterprise@arche-research.org) · Grants: [`grants@arche-research.org`](mailto:grants@arche-research.org)
+- **Founder & Principal Architect:** Stella Tingjin Dong (Arche & Logos Research · Universal Axioms, Deterministic Causal Runtimes & Machine-Verified Systems · ORCID: [0009-0003-0636-4761](https://orcid.org/0009-0003-0636-4761))
+- **Website & Commercial Inquiries:** [arche-research.org](https://arche-research.org) · [Logos (Universal Causal Runtime, Launching April 2027)](https://arche-research.org/#mandate) · [Enterprise & Grants](https://arche-research.org/#engage) · [`enterprise@arche-research.org`](mailto:enterprise@arche-research.org)
 - **Toolchain:** Lean `v4.36.0` + Mathlib `v4.36.0` (`6,037` LOC, `68/68` foundationally audited declarations) & Rust `edition = "2021"` (`4,191` LOC, `#![no_std]`, `#![forbid(unsafe_code)]`, zero crate dependencies, zero IEEE-754 arithmetic)
 - **License:** Dual-licensed under `Apache-2.0 OR MIT` ([`LICENSE-APACHE`](LICENSE-APACHE), [`LICENSE-MIT`](LICENSE-MIT))
 - **Archival DOI:** [`10.5281/zenodo.25324727`](https://doi.org/10.5281/zenodo.25324727) (Concept DOI: [`10.5281/zenodo.25324726`](https://doi.org/10.5281/zenodo.25324726))
 - **Technical Specification:** [`docs/ARCHELAT_TECHNICAL_NOTE.md`](docs/ARCHELAT_TECHNICAL_NOTE.md)
 
-## The `Arche` Post-Quantum Verification Suite (Three Orthogonal Pillars)
+### Headline Impact (`Literature Baseline → ArcheLat v1.0.0`)
 
-`ArcheLat` is **Pillar II** of the clean-room `Arche` Lean 4.36.0 post-quantum verification suite (`17,577` total Lean LOC, `181/181` declarations audited strictly over Lean 4's foundational axioms `{propext, Classical.choice, Quot.sound}` — zero `sorry`, zero `Float`/`Real`, zero `native_decide`):
+| Metric | Prior Literature Baseline | **`ArcheLat v1.0.0`** | Structural Gain |
+| :--- | :--- | :--- | :--- |
+| **ZK Blind Folding Depth & Latency** (*LatticeBlindFold*) | Statistical flooding `σ ≥ 2¹³⁸` · **`k = 28`** · `12.67 ms` | Pure-ℚ Rényi-2 `σ = 2²⁴` · **`k = 5`** · **`2.16 ms`** | **`5.60×` fewer Ajtai commits · `5.86×` faster** (`R₂ ≤ 16/15` over `2²⁰` rounds) |
+| **Challenge Operator & $\beta_{\mathrm{SIS}}$ Slack** (*LatticeFold+*) | Naive Lemma 2.5 `128` op / `192` diff | **`C₆₄,₄₇`** (`47`/`94`) · **`C₁₂₈,₃₁`** (`31`/`62`) | **`2.72×–4.13×` tighter op · `2×–3×` tighter $\beta_{\mathrm{SIS}}$** |
+| **High-Arity Folding Digits** (*Symphony*, `L=16, b=32`) | Lemma 2.5 overflows `k = 3` → **`k = 4`** | **`k = 3`** (`397 μs` Rust prover) | **`-25%` Ajtai digit commitments** |
+| **Silent Cryptographic Traps & *Northstar* Bridge** | Full-splitting zero divisors · reducible $X^{12}-3$ over KoalaBear | CRT `37,248` units · Rabin tower $\mathbb{F}_{p^{12}}$ (`178 μs–13.4 ms`) | **`> 348b` soundness margin · `12/12` forgery probes rejected** |
+
+## Orthogonal Verification Topology & Crypto-Agility (`Arche` Series I)
+
+`ArcheLat` is **Pillar II** of [`Arche`](https://github.com/arche-research) Series I (`17,577` total Lean 4.36.0 LOC, `181/181` declarations audited strictly over `{propext, Classical.choice, Quot.sound}` — zero `sorry`, zero `Float`/`Real`, zero `native_decide`):
+
+<p align="center">
+  <a href="https://arche-research.org/#trilogy">
+    <img src="https://raw.githubusercontent.com/arche-research/.github/main/assets/arche-trilogy-architecture.svg" alt="Arche Series I Orthogonal Verification Topology and Heterogeneous Crypto-Agility" width="100%" />
+  </a>
+</p>
 
 | Pillar | Project | Orthogonal Domain | Mathematical Foundation & Cross-Pillar Bridge |
 | :--- | :--- | :--- | :--- |
-| **Pillar I** | [`ArcheFold`](https://github.com/arche-research/arche-fold) (`v1.1.0`) | Code-Based IOPP & Proximity (`Folded-RS` SNARKs) | KoalaBear $\mathbb{F}_{p^{12}}$ arc-sampled Folded-RS MCA (`5,465` LOC, `37/37` thms; $\leftrightarrow$ bridged to Pillar II via `Northstar`) |
-| **Pillar II** | **[`ArcheLat`](https://github.com/arche-research/arche-lat)** *(this repo, `v1.0.0`)* | **Lattice Folding & Verifiable FHE** | Cyclotomic $R_q = \mathbb{Z}_q[X]/(X^d+1)$, tight challenges, Rényi-2 blinding & `Northstar` KoalaBear bridge (`6,037` LOC, `68/68` decls) |
-| **Pillar III** | [`ArcheFN`](https://github.com/arche-research/arche-fn) (`v1.0.0`) | NIST FIPS 206 Signatures (`FN-DSA` / Falcon) | Zero-float `Q64.64` NTRU fixed-point signing (`6,075` LOC, `76/76` thms; $\leftrightarrow$ shares pure-$\mathbb{Q}$ Rényi-2 calculus with Pillar II) |
+| **Pillar I** | [`ArcheFold`](https://github.com/arche-research/arche-fold) (`v1.1.0`) | Information-Theoretic Code-Based IOPP (`Folded-RS`) | KoalaBear $\mathbb{F}_{p^{12}}$ arc-sampled Folded-RS MCA (`5,465` LOC, `37/37` thms; $\leftrightarrow$ bridged to Pillar II via `Northstar`) |
+| **Pillar II** | **[`ArcheLat`](https://github.com/arche-research/arche-lat)** *(this repo, `v1.0.0`)* | **Cyclotomic Lattice Folding & Verifiable FHE** | Cyclotomic $R_q = \mathbb{Z}_q[X]/(X^d+1)$, tight challenges (`4.13×`), Rényi-2 blinding (`k=28→5`, `5.86×` faster) & `Northstar` $\mathbb{F}_{p^{12}}$ bridge (`6,037` LOC, `68/68` decls) |
+| **Pillar III** | [`ArcheFN`](https://github.com/arche-research/arche-fn) (`v1.0.0`) | NIST FIPS 206 Zero-Float Signatures (`FN-DSA`) | Zero-float `Q64.64` NTRU fixed-point signing (`2⁵⁵→2⁹⁶` sigs, `563/27.5 μs`, `6,075` LOC, `76/76` thms; $\leftrightarrow$ shares pure-$\mathbb{Q}$ Rényi-2 calculus with Pillar II) |
+
+> **Architecture Note — Homologous Verification Kernel, Heterogeneous Crypto-Agility:** All three Series I pillars share one Lean 4.36.0 bare-kernel verification substrate while decoupling hardness assumptions. In the **Nominal Performance Regime** (`Lattice + Code-Based IOPP`), `ArcheFN` + `ArcheLat` + `ArcheFold` maximize bandwidth and latency efficiency. In a **Lattice-Fallback Regime** (`Lattice-Free: Code + Hash`), because **`ArcheFold` itself is information-theoretically sound—assuming neither lattices nor hashes in its core proof** (symmetric hashing enters only via Merkle/Fiat–Shamir SNARK compilation)—systems can decouple `ArcheLat` and `ArcheFN` while retaining the same Lean 4 trust base and pairing `ArcheFold` with hash-based signature primitives.
 
 ## Overview
 
@@ -210,7 +227,7 @@ Every declaration audited by `lake env lean -DwarningAsError=true ArcheLat/Axiom
 
 ## Enterprise Licensing, Custom Formal Verification & Grants
 
-The reference Lean 4 proofs and portable scalar `#![no_std]` Rust engine in this repository are dual-licensed under `Apache-2.0 OR MIT`. For commercial deployment, protocol audits, or milestone sponsorship, engage **Arche Research** directly:
+The reference Lean 4 proofs and portable scalar `#![no_std]` Rust engine in this repository are dual-licensed under `Apache-2.0 OR MIT`. For commercial deployment, protocol audits, `Logos` Early Access (April 2027), or milestone sponsorship, engage **Arche & Logos Research** directly:
 
 - **Custom Formal Verification & Protocol Mechanization:** Zero-`sorry` Lean 4 verification for cyclotomic folding schemes, Module-SIS/LWE parameter certification, and verifiable FHE circuits.
 - **Commercial SIMD/GPU Backends & Enterprise SLAs:** Production-hardened `AVX-512` / `NEON` / `Metal` / `CUDA` lattice-folding backends, `wasm32` client verifiers, and commercial support/indemnification packages.
