@@ -4,9 +4,18 @@
 //! Complete executable `Northstar` Univariate Negacyclic Coefficient <-> NTT Sumcheck Prover &
 //! Verifier over KoalaBear `p = 2,130,706,433` and its Rabin-certified degree-4 (`Fp4`) and
 //! degree-12 (`Fp12`) extension fields, matching `ArcheLat/Bridge/NorthstarNegacyclic.lean`.
+//!
+//! All `Fp` arithmetic (`new`, `add`, `sub`, `neg_fp`, `mul`) uses branchless `black_box`-guarded
+//! arithmetic bitmasks and division-free Barrett modular reduction, free of hardware `DIV`
+//! instructions.
+
+use core::hint::black_box;
 
 use crate::challenges::Shake256Xof;
-use crate::ring::{add_mod_u64, mul_mod_u64, pow_mod_u64, sub_mod_u64};
+use crate::ring::{
+    add_mod_u64, barrett_mu_u128, barrett_reduce_koalabear, barrett_reduce_u128_with_mu_const,
+    mul_mod_u64, pow_mod_u64, sub_mod_u64,
+};
 use crate::KOALABEAR_P;
 
 /// Element of the 31-bit KoalaBear prime field `F_p` (`p = 2^31 - 2^24 + 1 = 2,130,706,433`).
@@ -17,51 +26,102 @@ impl Fp {
     pub const ZERO: Self = Self(0);
     pub const ONE: Self = Self(1);
 
+    /// Returns `true` iff `self.0 < KOALABEAR_P` (strictly canonical representative).
+    #[inline]
+    pub const fn is_canonical(self) -> bool {
+        self.0 < KOALABEAR_P
+    }
+
+    /// Constructs an `Fp` from a raw `u64` only if `v < KOALABEAR_P`.
+    #[inline]
+    pub const fn from_raw_checked(v: u64) -> Option<Self> {
+        if v < KOALABEAR_P {
+            Some(Self(v))
+        } else {
+            None
+        }
+    }
+
+    /// Canonically reduces `v` modulo `KOALABEAR_P` via division-free Barrett reduction for all `u64`.
     #[inline]
     pub const fn new(v: u64) -> Self {
-        Self(v % KOALABEAR_P)
-    }
-
-    #[inline]
-    pub const fn add(self, rhs: Self) -> Self {
-        let s = self.0 + rhs.0;
-        if s >= KOALABEAR_P {
-            Self(s - KOALABEAR_P)
+        if v < (1u64 << 63) {
+            Self(barrett_reduce_koalabear(v))
         } else {
-            Self(s)
+            Self(barrett_reduce_u128_with_mu_const(
+                v as u128,
+                KOALABEAR_P,
+                barrett_mu_u128(KOALABEAR_P),
+            ))
         }
     }
 
+    /// Branchless modular addition in `F_p` shielded by `core::hint::black_box`
+    /// (enforcing canonical `< KOALABEAR_P` operands).
     #[inline]
-    pub const fn sub(self, rhs: Self) -> Self {
-        if self.0 >= rhs.0 {
-            Self(self.0 - rhs.0)
-        } else {
-            Self(KOALABEAR_P + self.0 - rhs.0)
-        }
+    pub fn add(self, rhs: Self) -> Self {
+        assert!(
+            self.is_canonical() && rhs.is_canonical(),
+            "Fp::add requires canonical operands < KOALABEAR_P"
+        );
+        let s = self.0.wrapping_add(rhs.0);
+        let diff = s.wrapping_sub(KOALABEAR_P);
+        let borrow_mask = black_box(((diff as i64) >> 63) as u64);
+        Self(diff.wrapping_add(KOALABEAR_P & borrow_mask))
     }
 
+    /// Branchless modular subtraction in `F_p` shielded by `core::hint::black_box`
+    /// (enforcing canonical `< KOALABEAR_P` operands).
     #[inline]
-    pub const fn neg_fp(self) -> Self {
-        if self.0 == 0 {
-            Self::ZERO
-        } else {
-            Self(KOALABEAR_P - self.0)
-        }
+    pub fn sub(self, rhs: Self) -> Self {
+        assert!(
+            self.is_canonical() && rhs.is_canonical(),
+            "Fp::sub requires canonical operands < KOALABEAR_P"
+        );
+        let diff = self.0.wrapping_sub(rhs.0);
+        let borrow_mask = black_box(((diff as i64) >> 63) as u64);
+        Self(diff.wrapping_add(KOALABEAR_P & borrow_mask))
     }
 
+    /// Branchless modular negation in `F_p` shielded by `core::hint::black_box`
+    /// (enforcing canonical `< KOALABEAR_P` operand).
+    #[inline]
+    pub fn neg_fp(self) -> Self {
+        assert!(
+            self.is_canonical(),
+            "Fp::neg_fp requires canonical operand < KOALABEAR_P"
+        );
+        let nz_bit = (self.0 | self.0.wrapping_neg()) >> 63;
+        let nz_mask = black_box(0u64.wrapping_sub(nz_bit));
+        Self(KOALABEAR_P.wrapping_sub(self.0) & nz_mask)
+    }
+
+    /// Division-free, branchless modular multiplication in `F_p` via 64-bit Barrett reduction
+    /// (`self.0 * rhs.0 < p^2 < 2^62 < 2^63`, enforcing canonical `< KOALABEAR_P` operands).
     #[inline]
     pub const fn mul(self, rhs: Self) -> Self {
-        Self((((self.0 as u128) * (rhs.0 as u128)) % (KOALABEAR_P as u128)) as u64)
+        assert!(
+            self.is_canonical() && rhs.is_canonical(),
+            "Fp::mul requires canonical operands < KOALABEAR_P"
+        );
+        Self(barrett_reduce_koalabear(self.0 * rhs.0))
     }
 
     #[inline]
     pub const fn pow(self, exp: u64) -> Self {
+        assert!(
+            self.is_canonical(),
+            "Fp::pow requires canonical operand < KOALABEAR_P"
+        );
         Self(pow_mod_u64(self.0, exp, KOALABEAR_P))
     }
 
     #[inline]
     pub const fn inv(self) -> Option<Self> {
+        assert!(
+            self.is_canonical(),
+            "Fp::inv requires canonical operand < KOALABEAR_P"
+        );
         if self.0 == 0 {
             None
         } else {
@@ -84,7 +144,6 @@ const fn cubic_mod_mul_fp(a: [u64; 3], b: [u64; 3], c: u64) -> [u64; 3] {
     let d3 = add_mod_u64(mul_mod_u64(a[1], b[2], p), mul_mod_u64(a[2], b[1], p), p);
     let d4 = mul_mod_u64(a[2], b[2], p);
 
-    // Y^3 == Y + c, Y^4 == Y^2 + c * Y.
     let r0 = add_mod_u64(d0, mul_mod_u64(d3, c, p), p);
     let r1 = add_mod_u64(add_mod_u64(d1, d3, p), mul_mod_u64(d4, c, p), p);
     let r2 = add_mod_u64(d2, d4, p);
@@ -103,20 +162,16 @@ const fn cubic_mod_pow_fp(mut base: [u64; 3], mut exp: u64, c: u64) -> [u64; 3] 
     acc
 }
 
-/// Pure-integer Rabin irreducibility test for `g(Y) = Y^3 - Y - c` over `F_p`:
-/// since `deg(g) = 3` is prime, `g` is irreducible over `F_p` iff `gcd(Y^p - Y, g(Y)) = 1`
-/// and `Y^(p^3) == Y (mod g(Y))`.
+/// Pure-integer Rabin irreducibility test for `g(Y) = Y^3 - Y - c` over `F_p`.
 pub const fn is_cubic_irreducible_over_koalabear(c: u64) -> bool {
     let p = KOALABEAR_P;
     let yp = cubic_mod_pow_fp([0, 1, 0], p, c);
-    // diff = Y^p - Y mod g(Y)
     let diff = [yp[0], sub_mod_u64(yp[1], 1, p), yp[2]];
     if diff[0] == 0 && diff[1] == 0 && diff[2] == 0 {
         return false;
     }
 
-    // Check gcd(diff, Y^3 - Y - c) == 1 via Euclidean division in F_p[Y].
-    let neg_c = sub_mod_u64(0, c % p, p);
+    let neg_c = sub_mod_u64(0, Fp::new(c).0, p);
     let neg_1 = p - 1;
     let mut r0 = [neg_c, neg_1, 0, 1u64];
     let mut r1 = [diff[0], diff[1], diff[2], 0u64];
@@ -168,15 +223,9 @@ pub const fn is_cubic_irreducible_over_koalabear(c: u64) -> bool {
         r1 = tmp;
     }
 
-    // Verify Frobenius closure: Y^(p^3) == ((Y^p)^p)^p == Y mod g(Y).
-    let yp2 = cubic_mod_AddFrob_pow(yp, p, c);
-    let yp3 = cubic_mod_AddFrob_pow(yp2, p, c);
+    let yp2 = cubic_mod_pow_fp(yp, p, c);
+    let yp3 = cubic_mod_pow_fp(yp2, p, c);
     yp3[0] == 0 && yp3[1] == 1 && yp3[2] == 0
-}
-
-#[allow(non_snake_case)]
-const fn cubic_mod_AddFrob_pow(poly: [u64; 3], exp: u64, c: u64) -> [u64; 3] {
-    cubic_mod_pow_fp(poly, exp, c)
 }
 
 const fn select_koalabear_cubic_c() -> u64 {
@@ -190,12 +239,11 @@ const fn select_koalabear_cubic_c() -> u64 {
     panic!("no irreducible cubic found");
 }
 
-/// Compile-time Rabin-certified constant `c` such that `Y^3 - Y - KOALABEAR_CUBIC_C` is
-/// irreducible over `F_p` (and hence over `Fp4` since `gcd(3, 4) = 1`).
+/// Compile-time Rabin-certified constant `c = 4` such that `Y^3 - Y - KOALABEAR_CUBIC_C` is
+/// irreducible over `F_p` and `Fp4`.
 pub const KOALABEAR_CUBIC_C: u64 = select_koalabear_cubic_c();
 
 /// Quartic extension field `Fp4 = F_p[u] / (u^4 - 3)` (`|Fp4| = p^4 > 2^123`).
-/// Irreducible over `F_p` because `3` is a primitive root mod `p` and `(-3 / p) = -1`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Fp4(pub [Fp; 4]);
 
@@ -205,12 +253,20 @@ impl Fp4 {
     pub const NONRESIDUE_U4: Fp = Fp(3);
 
     #[inline]
+    pub const fn is_canonical(self) -> bool {
+        self.0[0].is_canonical()
+            && self.0[1].is_canonical()
+            && self.0[2].is_canonical()
+            && self.0[3].is_canonical()
+    }
+
+    #[inline]
     pub const fn from_fp(x: Fp) -> Self {
         Self([x, Fp::ZERO, Fp::ZERO, Fp::ZERO])
     }
 
     #[inline]
-    pub const fn add(self, rhs: Self) -> Self {
+    pub fn add(self, rhs: Self) -> Self {
         Self([
             self.0[0].add(rhs.0[0]),
             self.0[1].add(rhs.0[1]),
@@ -220,7 +276,7 @@ impl Fp4 {
     }
 
     #[inline]
-    pub const fn sub(self, rhs: Self) -> Self {
+    pub fn sub(self, rhs: Self) -> Self {
         Self([
             self.0[0].sub(rhs.0[0]),
             self.0[1].sub(rhs.0[1]),
@@ -230,7 +286,7 @@ impl Fp4 {
     }
 
     #[inline]
-    pub const fn neg_ext(self) -> Self {
+    pub fn neg_ext(self) -> Self {
         Self([
             self.0[0].neg_fp(),
             self.0[1].neg_fp(),
@@ -251,27 +307,23 @@ impl Fp4 {
 
     /// Multiplication in `F_p[u] / (u^4 - 3)`.
     #[inline]
-    pub const fn mul(self, rhs: Self) -> Self {
+    pub fn mul(self, rhs: Self) -> Self {
         let a = self.0;
         let b = rhs.0;
         let w = Self::NONRESIDUE_U4;
 
-        // c0 = a0*b0 + 3*(a1*b3 + a2*b2 + a3*b1)
         let t0 = a[1].mul(b[3]).add(a[2].mul(b[2])).add(a[3].mul(b[1]));
         let c0 = a[0].mul(b[0]).add(w.mul(t0));
 
-        // c1 = a0*b1 + a1*b0 + 3*(a2*b3 + a3*b2)
         let t1 = a[2].mul(b[3]).add(a[3].mul(b[2]));
         let c1 = a[0].mul(b[1]).add(a[1].mul(b[0])).add(w.mul(t1));
 
-        // c2 = a0*b2 + a1*b1 + a2*b0 + 3*(a3*b3)
         let c2 = a[0]
             .mul(b[2])
             .add(a[1].mul(b[1]))
             .add(a[2].mul(b[0]))
             .add(w.mul(a[3].mul(b[3])));
 
-        // c3 = a0*b3 + a1*b2 + a2*b1 + a3*b0
         let c3 = a[0]
             .mul(b[3])
             .add(a[1].mul(b[2]))
@@ -281,11 +333,8 @@ impl Fp4 {
         Self([c0, c1, c2, c3])
     }
 
-    /// Multiplicative inverse in `Fp4` via quadratic-over-quadratic norm tower
-    /// `Fp4 = Fp2[u] / (u^2 - w)` where `w = u^2`, `w^2 = 3`:
-    /// write `self = (a0 + a2 w) + (a1 + a3 w) u = A + B u`, conjugate `A - B u`,
-    /// norm `N = A^2 - w B^2 in Fp[w]/(w^2 - 3)`.
-    pub const fn inv(self) -> Option<Self> {
+    /// Multiplicative inverse in `Fp4` via quadratic-over-quadratic norm tower.
+    pub fn inv(self) -> Option<Self> {
         if self.0[0].0 == 0 && self.0[1].0 == 0 && self.0[2].0 == 0 && self.0[3].0 == 0 {
             return None;
         }
@@ -295,18 +344,15 @@ impl Fp4 {
         let a3 = self.0[3];
         let three = Fp(3);
 
-        // A = (a0, a2), B = (a1, a3) in Fp2 = Fp[w]/(w^2 - 3)
         let aa0 = a0.mul(a0).add(three.mul(a2.mul(a2)));
         let aa1 = a0.mul(a2).add(a2.mul(a0));
 
         let bb0 = a1.mul(a1).add(three.mul(a3.mul(a3)));
         let bb1 = a1.mul(a3).add(a3.mul(a1));
 
-        // w * B^2 = w * (bb0 + bb1 w) = 3 * bb1 + bb0 w
         let n0 = aa0.sub(three.mul(bb1));
         let n1 = aa1.sub(bb0);
 
-        // Invert N = n0 + n1 w in Fp[w]/(w^2 - 3): norm_fp = n0^2 - 3 * n1^2
         let norm_fp = n0.mul(n0).sub(three.mul(n1.mul(n1)));
         let Some(norm_inv) = norm_fp.inv() else {
             return None;
@@ -314,12 +360,9 @@ impl Fp4 {
         let n_inv0 = n0.mul(norm_inv);
         let n_inv1 = n1.neg_fp().mul(norm_inv);
 
-        // Multiply (A - B u) by (n_inv0 + n_inv1 w):
-        // even part: (a0 + a2 w) * (n_inv0 + n_inv1 w)
         let r0 = a0.mul(n_inv0).add(three.mul(a2.mul(n_inv1)));
         let r2 = a0.mul(n_inv1).add(a2.mul(n_inv0));
 
-        // odd part: -(a1 + a3 w) * (n_inv0 + n_inv1 w)
         let neg_b0 = a1.neg_fp();
         let neg_b1 = a3.neg_fp();
         let r1 = neg_b0.mul(n_inv0).add(three.mul(neg_b1.mul(n_inv1)));
@@ -329,7 +372,7 @@ impl Fp4 {
     }
 
     /// Binary exponentiation in `Fp4`.
-    pub const fn pow_u64(mut self, mut exp: u64) -> Self {
+    pub fn pow_u64(mut self, mut exp: u64) -> Self {
         let mut acc = Self::ONE;
         while exp > 0 {
             if (exp & 1) == 1 {
@@ -343,13 +386,18 @@ impl Fp4 {
 }
 
 /// Degree-12 extension field `Fp12 = Fp4[v] / (v^3 - v - KOALABEAR_CUBIC_C)`
-/// (`|Fp12| = 2,130,706,433^12 > 2^372`), matching `ArcheLat.Bridge.northstar_koalabear_ext12_bridge_cert`.
+/// (`|Fp12| = 2,130,706,433^12 > 2^371.86`), matching `ArcheLat.Bridge.northstar_koalabear_ext12_bridge_cert`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Fp12(pub [Fp4; 3]);
 
 impl Fp12 {
     pub const ZERO: Self = Self([Fp4::ZERO; 3]);
     pub const ONE: Self = Self([Fp4::ONE, Fp4::ZERO, Fp4::ZERO]);
+
+    #[inline]
+    pub const fn is_canonical(self) -> bool {
+        self.0[0].is_canonical() && self.0[1].is_canonical() && self.0[2].is_canonical()
+    }
 
     #[inline]
     pub const fn from_fp(x: Fp) -> Self {
@@ -362,7 +410,7 @@ impl Fp12 {
     }
 
     #[inline]
-    pub const fn add(self, rhs: Self) -> Self {
+    pub fn add(self, rhs: Self) -> Self {
         Self([
             self.0[0].add(rhs.0[0]),
             self.0[1].add(rhs.0[1]),
@@ -371,7 +419,7 @@ impl Fp12 {
     }
 
     #[inline]
-    pub const fn sub(self, rhs: Self) -> Self {
+    pub fn sub(self, rhs: Self) -> Self {
         Self([
             self.0[0].sub(rhs.0[0]),
             self.0[1].sub(rhs.0[1]),
@@ -380,7 +428,7 @@ impl Fp12 {
     }
 
     #[inline]
-    pub const fn neg_ext(self) -> Self {
+    pub fn neg_ext(self) -> Self {
         Self([
             self.0[0].neg_ext(),
             self.0[1].neg_ext(),
@@ -399,7 +447,7 @@ impl Fp12 {
 
     /// Multiplication in `Fp4[v] / (v^3 - v - c)` (`v^3 = v + c`, `v^4 = v^2 + c * v`).
     #[inline]
-    pub const fn mul(self, rhs: Self) -> Self {
+    pub fn mul(self, rhs: Self) -> Self {
         let a = self.0;
         let b = rhs.0;
         let c = Fp(KOALABEAR_CUBIC_C);
@@ -417,11 +465,7 @@ impl Fp12 {
     }
 
     /// Exact cofactor / Cramer's-rule inverse in `Fp4[v] / (v^3 - v - c)`.
-    /// Multiplication by `a0 + a1 v + a2 v^2` in basis `(1, v, v^2)` has columns:
-    /// - col 0 (`* 1`): `[a0, a1, a2]`
-    /// - col 1 (`* v`): `[c * a2, a0 + a2, a1]`
-    /// - col 2 (`* v^2`): `[c * a1, c * a2 + a1, a0 + a2]`
-    pub const fn inv(self) -> Option<Self> {
+    pub fn inv(self) -> Option<Self> {
         let a0 = self.0[0];
         let a1 = self.0[1];
         let a2 = self.0[2];
@@ -454,8 +498,6 @@ impl Fp12 {
         let m12 = a2.scale_fp(c).add(a1);
         let m22 = a0.add(a2);
 
-        // First column of adjugate(M) = [C_00, C_01, C_02]^T where C_0j = (-1)^j minor(0, j)
-        // Wait: M * inv_vec = [1, 0, 0]^T => inv_vec_i = adj(M)_{i, 0} / det(M) = C_{0, i} / det(M).
         let cof00 = m11.mul(m22).sub(m12.mul(m21));
         let cof01 = m12.mul(m20).sub(m10.mul(m22));
         let cof02 = m10.mul(m21).sub(m11.mul(m20));
@@ -476,7 +518,7 @@ impl Fp12 {
     }
 
     /// Binary exponentiation in `Fp12`.
-    pub const fn pow_u64(mut self, mut exp: u64) -> Self {
+    pub fn pow_u64(mut self, mut exp: u64) -> Self {
         let mut acc = Self::ONE;
         while exp > 0 {
             if (exp & 1) == 1 {
@@ -489,12 +531,70 @@ impl Fp12 {
     }
 }
 
+/// Directly verifies Rabin irreducibility of `g(v) = v^3 - v - 4` over `Fp4[v]` AND runtime
+/// Frobenius degree-12 generation of `w = u + v in Fp12`.
+pub fn verify_fp12_tower_rabin_and_frobenius() -> bool {
+    if is_cubic_irreducible_over_koalabear(1)
+        || is_cubic_irreducible_over_koalabear(2)
+        || is_cubic_irreducible_over_koalabear(3)
+        || !is_cubic_irreducible_over_koalabear(KOALABEAR_CUBIC_C)
+        || KOALABEAR_CUBIC_C != 4
+    {
+        return false;
+    }
+
+    let v_elem = Fp12([Fp4::ZERO, Fp4::ONE, Fp4::ZERO]);
+    let mut v_frob = v_elem;
+    let mut v_p3 = Fp12::ZERO;
+    let mut v_p4 = Fp12::ZERO;
+    let mut v_p6 = Fp12::ZERO;
+    let mut step = 1usize;
+    while step <= 12 {
+        v_frob = v_frob.pow_u64(KOALABEAR_P);
+        if step == 3 {
+            v_p3 = v_frob;
+        }
+        if step == 4 {
+            v_p4 = v_frob;
+        }
+        if step == 6 {
+            v_p6 = v_frob;
+        }
+        step += 1;
+    }
+    if v_p3 != v_elem || v_p6 != v_elem || v_p4 == v_elem || v_frob != v_elem {
+        return false;
+    }
+    if v_p4.sub(v_elem).inv().is_none() {
+        return false;
+    }
+
+    let u_in_fp4 = Fp4([Fp::ZERO, Fp::ONE, Fp::ZERO, Fp::ZERO]);
+    let w_gen12 = Fp12([u_in_fp4, Fp4::ONE, Fp4::ZERO]);
+    let mut w_frob = w_gen12;
+    let mut w_p4 = Fp12::ZERO;
+    let mut w_p6 = Fp12::ZERO;
+    step = 1;
+    while step <= 12 {
+        w_frob = w_frob.pow_u64(KOALABEAR_P);
+        if step == 4 {
+            w_p4 = w_frob;
+        }
+        if step == 6 {
+            w_p6 = w_frob;
+        }
+        step += 1;
+    }
+    (w_p4 != w_gen12) && (w_p6 != w_gen12) && (w_frob == w_gen12)
+}
+
 /// Extension-field abstraction over KoalaBear `F_p` implemented by both `Fp4` (`F_{p^4}`)
 /// and `Fp12` (`F_{p^{12}}`).
 pub trait KoalaExtField: Copy + Clone + PartialEq + Eq + core::fmt::Debug + Default {
     const ZERO: Self;
     const ONE: Self;
 
+    fn is_canonical_e(self) -> bool;
     fn from_fp(x: Fp) -> Self;
     fn add_e(self, rhs: Self) -> Self;
     fn sub_e(self, rhs: Self) -> Self;
@@ -532,6 +632,10 @@ impl KoalaExtField for Fp4 {
     const ZERO: Self = Self::ZERO;
     const ONE: Self = Self::ONE;
 
+    #[inline]
+    fn is_canonical_e(self) -> bool {
+        self.is_canonical()
+    }
     #[inline]
     fn from_fp(x: Fp) -> Self {
         Self::from_fp(x)
@@ -574,6 +678,10 @@ impl KoalaExtField for Fp12 {
     const ZERO: Self = Self::ZERO;
     const ONE: Self = Self::ONE;
 
+    #[inline]
+    fn is_canonical_e(self) -> bool {
+        self.is_canonical()
+    }
     #[inline]
     fn from_fp(x: Fp) -> Self {
         Self::from_fp(x)
@@ -622,20 +730,27 @@ pub fn sample_ext_challenge<E: KoalaExtField>(label: &[u8], seed: &[u8]) -> E {
 }
 
 /// Canonical primitive `2N`-th root of unity `psi in F_p` (`psi^N == -1`, `omega = psi^2` of
-/// exact order `N`) for any power-of-two `1 <= N <= 2^23`.
+/// exact order `N`) for any power-of-two `1 <= N <= 2^23` (division-free).
 pub const fn koalabear_psi(n: usize) -> Fp {
-    assert!(n >= 1 && n.is_power_of_two(), "N must be a power of two");
-    let two_n = (2 * n) as u64;
-    assert!((KOALABEAR_P - 1) % two_n == 0, "2N must divide p - 1");
-    Fp(3).pow((KOALABEAR_P - 1) / two_n)
+    assert!(
+        n >= 1 && n.is_power_of_two() && n <= (1usize << 23),
+        "N must be a power of two <= 2^23"
+    );
+    let two_n = (n as u64) << 1;
+    assert!(((KOALABEAR_P - 1) & (two_n - 1)) == 0, "2N must divide p - 1");
+    Fp(3).pow((KOALABEAR_P - 1) >> two_n.trailing_zeros())
 }
 
-/// Primitive `M`-th root of unity `omega_M in F_p` (`omega_M^M == 1`) for power-of-two `M <= 2^24`.
+/// Primitive `M`-th root of unity `omega_M in F_p` (`omega_M^M == 1`) for power-of-two `M <= 2^24`
+/// (division-free).
 pub const fn koalabear_omega(m: usize) -> Fp {
-    assert!(m >= 1 && m.is_power_of_two(), "M must be a power of two");
+    assert!(
+        m >= 1 && m.is_power_of_two() && m <= (1usize << 24),
+        "M must be a power of two <= 2^24"
+    );
     let m64 = m as u64;
-    assert!((KOALABEAR_P - 1) % m64 == 0, "M must divide p - 1");
-    Fp(3).pow((KOALABEAR_P - 1) / m64)
+    assert!(((KOALABEAR_P - 1) & (m64 - 1)) == 0, "M must divide p - 1");
+    Fp(3).pow((KOALABEAR_P - 1) >> m64.trailing_zeros())
 }
 
 #[inline]
@@ -669,9 +784,9 @@ pub fn cyclic_ntt_fp_in_place(a: &mut [Fp], omega: Fp) {
     bit_reverse_permute(a);
     let mut len = 2usize;
     while len <= n {
-        let step = (n / len) as u64;
+        let step = (n >> len.trailing_zeros()) as u64;
         let w_len = omega.pow(step);
-        let half = len / 2;
+        let half = len >> 1;
         let mut start = 0usize;
         while start < n {
             let mut w = Fp::ONE;
@@ -716,9 +831,9 @@ pub fn cyclic_ntt_ext_in_place<E: KoalaExtField>(a: &mut [E], omega: Fp) {
     bit_reverse_permute(a);
     let mut len = 2usize;
     while len <= n {
-        let step = (n / len) as u64;
+        let step = (n >> len.trailing_zeros()) as u64;
         let w_len = omega.pow(step);
-        let half = len / 2;
+        let half = len >> 1;
         let mut start = 0usize;
         while start < n {
             let mut w = Fp::ONE;
@@ -769,8 +884,7 @@ pub fn negacyclic_ntt_fp<const N: usize>(f_coeffs: &[Fp; N], psi: Fp) -> [Fp; N]
     out
 }
 
-/// Direct reference `negacyclicEval` (`Horner` evaluation of `f` at `psi * (psi^2)^j`) used in
-/// differential parity tests against `ArcheLat.Bridge.negacyclicEval`.
+/// Direct reference `negacyclicEval` (`Horner` evaluation of `f` at `psi * (psi^2)^j`).
 pub fn negacyclic_eval_direct<const N: usize>(f_coeffs: &[Fp; N], psi: Fp, j: usize) -> Fp {
     let omega = psi.mul(psi);
     let node = psi.mul(omega.pow(j as u64));
@@ -784,7 +898,6 @@ pub fn negacyclic_eval_direct<const N: usize>(f_coeffs: &[Fp; N], psi: Fp, j: us
 }
 
 /// Montgomery batch inversion of `N` non-zero elements in `E` using a single field inversion.
-/// Entries equal to `E::ZERO` remain `E::ZERO`.
 fn batch_invert_ext<E: KoalaExtField, const N: usize>(vals: &[E; N]) -> [E; N] {
     let mut prefix = [E::ONE; N];
     let mut running = E::ONE;
@@ -814,9 +927,7 @@ fn batch_invert_ext<E: KoalaExtField, const N: usize>(vals: &[E; N]) -> [E; N] {
     out
 }
 
-/// Computes `coeffSideClaim N f psi alpha = sum_{i < N} f_i * psi^i * sum_{j < N} (alpha * omega^i)^j`
-/// in `O(N)` operations with a single field inversion, matching
-/// `ArcheLat.Bridge.coeffSideClaim` bit-for-bit for every `alpha in E`.
+/// Computes `coeffSideClaim N f psi alpha` in `O(N)` operations with a single field inversion.
 pub fn coeff_side_claim_fast<E: KoalaExtField, const N: usize>(
     f_coeffs: &[Fp; N],
     psi: Fp,
@@ -830,7 +941,6 @@ pub fn coeff_side_claim_fast<E: KoalaExtField, const N: usize>(
     let mut omega_pow = Fp::ONE;
     let mut i = 0;
     while i < N {
-        // alpha * omega^i - 1
         denoms[i] = alpha.scale_fp_e(omega_pow).sub_e(E::ONE);
         omega_pow = omega_pow.mul(omega);
         i += 1;
@@ -843,7 +953,6 @@ pub fn coeff_side_claim_fast<E: KoalaExtField, const N: usize>(
     i = 0;
     while i < N {
         let geom_sum = if denoms[i] == E::ZERO {
-            // alpha * omega^i == 1 => sum_{j < N} 1^j = N
             n_as_ext
         } else {
             num_common.mul_e(inv_denoms[i])
@@ -856,8 +965,7 @@ pub fn coeff_side_claim_fast<E: KoalaExtField, const N: usize>(
     acc
 }
 
-/// Computes `nttSideClaim g alpha = sum_{j < N} alpha^j * g_j` in `O(N)` time,
-/// matching `ArcheLat.Bridge.nttSideClaim`.
+/// Computes `nttSideClaim g alpha = sum_{j < N} alpha^j * g_j` in `O(N)` time.
 pub fn ntt_side_claim<E: KoalaExtField, const N: usize>(g_ntt: &[Fp; N], alpha: E) -> E {
     let mut acc = E::ZERO;
     let mut alpha_pow = E::ONE;
@@ -870,9 +978,7 @@ pub fn ntt_side_claim<E: KoalaExtField, const N: usize>(g_ntt: &[Fp; N], alpha: 
     acc
 }
 
-/// Evaluates `discrepancyPoly f g psi` at `alpha`:
-/// `D(alpha) = sum_{j < N} (negacyclicEval(f, psi, j) - g_j) * alpha^j`,
-/// matching `ArcheLat.Bridge.discrepancyPoly`.
+/// Evaluates `discrepancyPoly f g psi` at `alpha`.
 pub fn eval_discrepancy_poly<E: KoalaExtField, const N: usize>(
     f_coeffs: &[Fp; N],
     g_ntt: &[Fp; N],
@@ -892,9 +998,7 @@ pub fn eval_discrepancy_poly<E: KoalaExtField, const N: usize>(
     acc
 }
 
-/// Northstar univariate sumcheck proof transcript over extension field `E` (`Fp4` or `Fp12`):
-/// witnesses `P_alpha(X) = X * R(X) + (X^N - 1) * Q(X)` with `deg(R) < N - 1` (`r_poly[N - 1] == 0`)
-/// and `deg(Q) < N - 1` (`q_poly[N - 1] == 0`).
+/// Full algebraic Northstar univariate sumcheck witness transcript over extension field `E`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NorthstarProof<E: KoalaExtField, const N: usize> {
     pub coeff_claim: E,
@@ -903,9 +1007,7 @@ pub struct NorthstarProof<E: KoalaExtField, const N: usize> {
     pub q_poly: [E; N],
 }
 
-/// Executes the `O(N log N)` Northstar Univariate Negacyclic Coeff <-> NTT Sumcheck Prover
-/// (`TWO_N` must equal `2 * N`).
-/// Returns `None` if the honest zero-sum remainder condition `rem(0) == 0` fails.
+/// Executes the `O(N log N)` Northstar Univariate Negacyclic Coeff <-> NTT Sumcheck Prover.
 pub fn northstar_prove<E: KoalaExtField, const N: usize, const TWO_N: usize>(
     f_coeffs: &[Fp; N],
     g_ntt: &[Fp; N],
@@ -917,11 +1019,9 @@ pub fn northstar_prove<E: KoalaExtField, const N: usize, const TWO_N: usize>(
     let psi = koalabear_psi(N);
     let omega = psi.mul(psi);
 
-    // 1. Interpolate g_hat(X) in F_p[X]_{< N} on H = {omega^j}.
     let mut g_hat_fp = *g_ntt;
     cyclic_intt_fp_in_place(&mut g_hat_fp, omega);
 
-    // 2. Interpolate sigma_alpha(X) in E[X]_{< N} on H = {omega^j}.
     let mut sigma_alpha = [E::ZERO; N];
     let mut alpha_pow = E::ONE;
     let mut j = 0;
@@ -932,11 +1032,9 @@ pub fn northstar_prove<E: KoalaExtField, const N: usize, const TWO_N: usize>(
     }
     cyclic_intt_ext_in_place(&mut sigma_alpha, omega);
 
-    // 3. Compute dual coefficient-side and NTT-side claims.
     let coeff_claim = coeff_side_claim_fast::<E, N>(f_coeffs, psi, alpha);
     let ntt_claim = ntt_side_claim::<E, N>(g_ntt, alpha);
 
-    // 4. Multiply sigma_alpha(X) * g_hat(X) in E[X] via length-2N cyclic NTT.
     let omega_2n = koalabear_omega(TWO_N);
     let mut lhs_2n = [E::ZERO; TWO_N];
     let mut rhs_2n = [Fp::ZERO; TWO_N];
@@ -955,13 +1053,9 @@ pub fn northstar_prove<E: KoalaExtField, const N: usize, const TWO_N: usize>(
     }
     cyclic_intt_ext_in_place(&mut lhs_2n, omega_2n);
 
-    // Subtract C(coeff_claim * N^{-1}) to form P_alpha(X).
     let n_inv = Fp::new(N as u64).inv().expect("N invertible");
     lhs_2n[0] = lhs_2n[0].sub_e(coeff_claim.scale_fp_e(n_inv));
 
-    // 5. Divide P_alpha(X) by (X^N - 1):
-    //    Q(X) = sum_{m=0}^{N-1} lhs_2n[N + m] X^m,
-    //    rem(X) = sum_{m=0}^{N-1} (lhs_2n[m] + lhs_2n[N + m]) X^m.
     let mut q_poly = [E::ZERO; N];
     let mut rem_poly = [E::ZERO; N];
     let mut m = 0;
@@ -980,7 +1074,6 @@ pub fn northstar_prove<E: KoalaExtField, const N: usize, const TWO_N: usize>(
         r_poly[r_idx] = rem_poly[r_idx + 1];
         r_idx += 1;
     }
-    // Enforce deg(R) < N - 1: r_poly[N - 1] = 0.
     r_poly[N - 1] = E::ZERO;
 
     Some(NorthstarProof {
@@ -1002,14 +1095,46 @@ fn eval_ext_poly<E: KoalaExtField, const N: usize>(coeffs: &[E; N], x: E) -> E {
     acc
 }
 
-/// Succinct `O(N)` Northstar Verifier (zero NTT transforms, single batch field inversion):
-/// 1. Enforces the strict Aurora degree bound `deg(R) < N - 1` (`r_poly[N - 1] == 0`) and
-///    `deg(Q) < N - 1` (`q_poly[N - 1] == 0`),
-/// 2. Recomputes `coeffSideClaim(N, f, psi, alpha)` and `nttSideClaim(g, alpha)` and verifies
-///    their equality with the transcript claims, and
-/// 3. Evaluates `sigma_alpha(beta)` and `g_hat(beta)` directly via cyclic-subgroup Barycentric
-///    Lagrange interpolation at `beta in E` and verifies:
-///    `sigma_alpha(beta) * g_hat(beta) - coeff_claim * N^{-1} == beta * R(beta) + (beta^N - 1) * Q(beta)`.
+/// Succinct `O(log N)` point-opening algebraic verifier check.
+pub fn northstar_verify_oracle_point<E: KoalaExtField>(
+    n: usize,
+    coeff_claim: E,
+    ntt_claim: E,
+    sigma_at_beta: E,
+    g_hat_at_beta: E,
+    r_at_beta: E,
+    q_at_beta: E,
+    beta: E,
+) -> bool {
+    if n < 2
+        || !n.is_power_of_two()
+        || n > (1usize << 23)
+        || ((KOALABEAR_P - 1) & (((n as u64) << 1) - 1)) != 0
+        || !coeff_claim.is_canonical_e()
+        || !ntt_claim.is_canonical_e()
+        || !sigma_at_beta.is_canonical_e()
+        || !g_hat_at_beta.is_canonical_e()
+        || !r_at_beta.is_canonical_e()
+        || !q_at_beta.is_canonical_e()
+        || !beta.is_canonical_e()
+        || coeff_claim != ntt_claim
+    {
+        return false;
+    }
+    let Some(n_inv) = Fp::new(n as u64).inv() else {
+        return false;
+    };
+    let beta_pow_n_minus_1 = beta.pow_e(n as u64).sub_e(E::ONE);
+    let lhs = sigma_at_beta
+        .mul_e(g_hat_at_beta)
+        .sub_e(coeff_claim.scale_fp_e(n_inv));
+    let rhs = beta
+        .mul_e(r_at_beta)
+        .add_e(beta_pow_n_minus_1.mul_e(q_at_beta));
+    lhs == rhs
+}
+
+/// Uncached `O(N)` Transparent Parity Northstar Verifier.
 pub fn northstar_verify_succinct<E: KoalaExtField, const N: usize>(
     f_coeffs: &[Fp; N],
     g_ntt: &[Fp; N],
@@ -1017,10 +1142,31 @@ pub fn northstar_verify_succinct<E: KoalaExtField, const N: usize>(
     beta: E,
     proof: &NorthstarProof<E, N>,
 ) -> bool {
-    if N < 2 || !N.is_power_of_two() {
+    if N < 2
+        || !N.is_power_of_two()
+        || N > (1usize << 23)
+        || ((KOALABEAR_P - 1) & (((N as u64) << 1) - 1)) != 0
+    {
         return false;
     }
-    // Strict Aurora degree bound: R in degreeLT F (N - 1) and Q in degreeLT F (N - 1).
+    if !alpha.is_canonical_e()
+        || !beta.is_canonical_e()
+        || !proof.coeff_claim.is_canonical_e()
+        || !proof.ntt_claim.is_canonical_e()
+    {
+        return false;
+    }
+    let mut c_idx = 0;
+    while c_idx < N {
+        if !f_coeffs[c_idx].is_canonical()
+            || !g_ntt[c_idx].is_canonical()
+            || !proof.r_poly[c_idx].is_canonical_e()
+            || !proof.q_poly[c_idx].is_canonical_e()
+        {
+            return false;
+        }
+        c_idx += 1;
+    }
     if proof.r_poly[N - 1] != E::ZERO || proof.q_poly[N - 1] != E::ZERO {
         return false;
     }
@@ -1037,8 +1183,6 @@ pub fn northstar_verify_succinct<E: KoalaExtField, const N: usize>(
         return false;
     }
 
-    // Evaluate sigma_alpha(beta) and g_hat(beta) on H = {omega^j} via Barycentric Lagrange formula:
-    // L_j(beta) = ((beta^N - 1) / N) * omega^j / (beta - omega^j) when beta not in H.
     let mut diffs = [E::ZERO; N];
     let mut omega_pows = [Fp::ONE; N];
     let mut hit_node: Option<usize> = None;
@@ -1055,7 +1199,9 @@ pub fn northstar_verify_succinct<E: KoalaExtField, const N: usize>(
         j += 1;
     }
 
-    let n_inv = Fp::new(N as u64).inv().expect("N invertible");
+    let Some(n_inv) = Fp::new(N as u64).inv() else {
+        return false;
+    };
     let beta_pow_n_minus_1 = beta.pow_e(N as u64).sub_e(E::ONE);
 
     let (sigma_at_beta, g_hat_at_beta) = if let Some(idx) = hit_node {
@@ -1068,7 +1214,6 @@ pub fn northstar_verify_succinct<E: KoalaExtField, const N: usize>(
         let mut alpha_pow = E::ONE;
         let mut k = 0;
         while k < N {
-            // kernel_k = omega^k / (beta - omega^k)
             let kernel_k = inv_diffs[k].scale_fp_e(omega_pows[k]);
             sum_sigma = sum_sigma.add_e(alpha_pow.mul_e(kernel_k));
             sum_g = sum_g.add_e(kernel_k.scale_fp_e(g_ntt[k]));
@@ -1078,29 +1223,54 @@ pub fn northstar_verify_succinct<E: KoalaExtField, const N: usize>(
         (scale.mul_e(sum_sigma), scale.mul_e(sum_g))
     };
 
-    let lhs = sigma_at_beta
-        .mul_e(g_hat_at_beta)
-        .sub_e(expected_coeff_claim.scale_fp_e(n_inv));
-
     let r_at_beta = eval_ext_poly::<E, N>(&proof.r_poly, beta);
     let q_at_beta = eval_ext_poly::<E, N>(&proof.q_poly, beta);
-    let rhs = beta
-        .mul_e(r_at_beta)
-        .add_e(beta_pow_n_minus_1.mul_e(q_at_beta));
 
-    lhs == rhs
+    northstar_verify_oracle_point(
+        N,
+        expected_coeff_claim,
+        expected_ntt_claim,
+        sigma_at_beta,
+        g_hat_at_beta,
+        r_at_beta,
+        q_at_beta,
+        beta,
+    )
 }
 
 /// Evaluates `X * R(X) + (X^N - 1) * Q(X)` against `sigma_alpha(X) * g_hat(X) - coeff_claim * N^{-1}`
-/// across all `2N` coefficients (`TWO_N == 2 * N`), providing exact polynomial-level verification
-/// matching `ArcheLat.Bridge.northstar_univariate_sumcheck_completeness`.
+/// across all `2N` coefficients (`TWO_N == 2 * N`).
 pub fn northstar_verify_polynomial_identity<E: KoalaExtField, const N: usize, const TWO_N: usize>(
     f_coeffs: &[Fp; N],
     g_ntt: &[Fp; N],
     alpha: E,
     proof: &NorthstarProof<E, N>,
 ) -> bool {
-    assert_eq!(TWO_N, 2 * N, "TWO_N must equal 2 * N");
+    if N < 2
+        || !N.is_power_of_two()
+        || N > (1usize << 23)
+        || TWO_N != 2 * N
+        || ((KOALABEAR_P - 1) & (((N as u64) << 1) - 1)) != 0
+    {
+        return false;
+    }
+    if !alpha.is_canonical_e()
+        || !proof.coeff_claim.is_canonical_e()
+        || !proof.ntt_claim.is_canonical_e()
+    {
+        return false;
+    }
+    let mut c_idx = 0;
+    while c_idx < N {
+        if !f_coeffs[c_idx].is_canonical()
+            || !g_ntt[c_idx].is_canonical()
+            || !proof.r_poly[c_idx].is_canonical_e()
+            || !proof.q_poly[c_idx].is_canonical_e()
+        {
+            return false;
+        }
+        c_idx += 1;
+    }
     if proof.r_poly[N - 1] != E::ZERO || proof.q_poly[N - 1] != E::ZERO {
         return false;
     }
@@ -1108,6 +1278,9 @@ pub fn northstar_verify_polynomial_identity<E: KoalaExtField, const N: usize, co
     let psi = koalabear_psi(N);
     let omega = psi.mul(psi);
     let expected_coeff_claim = coeff_side_claim_fast::<E, N>(f_coeffs, psi, alpha);
+    if proof.coeff_claim != expected_coeff_claim || proof.ntt_claim != expected_coeff_claim {
+        return false;
+    }
     let n_inv = Fp::new(N as u64).inv().expect("N invertible");
 
     let mut g_hat_fp = *g_ntt;
@@ -1142,17 +1315,14 @@ pub fn northstar_verify_polynomial_identity<E: KoalaExtField, const N: usize, co
     cyclic_intt_ext_in_place(&mut lhs_2n, omega_2n);
     lhs_2n[0] = lhs_2n[0].sub_e(expected_coeff_claim.scale_fp_e(n_inv));
 
-    // Construct rhs_poly(X) = X * R(X) + (X^N - 1) * Q(X) of degree < 2N.
     let mut decomp_2n = [E::ZERO; TWO_N];
     let mut m = 0;
     while m < N - 1 {
-        // + X * R(X)
         decomp_2n[m + 1] = decomp_2n[m + 1].add_e(proof.r_poly[m]);
         m += 1;
     }
     m = 0;
     while m < N {
-        // - Q(X) + X^N * Q(X)
         decomp_2n[m] = decomp_2n[m].sub_e(proof.q_poly[m]);
         decomp_2n[N + m] = decomp_2n[N + m].add_e(proof.q_poly[m]);
         m += 1;

@@ -1,11 +1,15 @@
 [package]
 name = "arche-lat-core"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 authors = ["Stella Tingjin Dong"]
 license = "Apache-2.0 OR MIT"
 description = "Zero-integer-overflow, #![no_std] cyclotomic lattice-folding, Renyi-2 blind folding, tight challenge sampler, and Northstar KoalaBear sumcheck reference kernel with bit-exact Lean 4 parity"
 keywords = ["post-quantum", "lattice-folding", "cyclotomic", "sumcheck", "lean4"]
 categories = ["cryptography", "no-std"]
+
+[features]
+default = []
+compact-dp = []
 
 [dependencies]
