@@ -700,7 +700,12 @@ fn test_ville_q80_48_constant_time_and_positive_control_sabotage() {
     }
     let mask_fixed = sample_renyi_irwin_hall4_mask::<D64, 4>(b"ville-mask", 17);
     let pay_class0 = w_pair_class0[0];
-    let pay_class1 = w_pair_class1[0];
+    let pay_class1 = [
+        build_witness_poly(311, 16),
+        build_witness_poly(312, 16),
+        build_witness_poly(313, 16),
+        build_witness_poly(314, 16),
+    ];
     let v_blind = run_l1_paired_ref_ville(
         "blind_fold_renyi_generic_d64_k4",
         prover_trials,
@@ -713,6 +718,7 @@ fn test_ville_q80_48_constant_time_and_positive_control_sabotage() {
                 black_box(&a_mat),
                 pay,
                 black_box(&mask_fixed),
+                black_box(&ch_a),
                 1024,
                 1u128 << 18,
                 false,

@@ -67,7 +67,7 @@ pub enum VerifyError {
     ReconstructionMismatch,
     /// One or more Ajtai digit commitments `A * (d_m mod q) == cm_m` failed.
     CommitmentMismatch,
-    /// Payload-plus-mask commitment binding `A * (w_blind mod q) == (cm_payload + cm_mask) mod q`
+    /// Challenge-bound commitment binding `A * (w_blind mod q) == (cm_mask + c * cm_payload) mod q`
     /// failed.
     PayloadCommitmentMismatch,
 }
@@ -847,8 +847,8 @@ pub fn sample_renyi_irwin_hall4_mask<const D: usize, const N: usize>(
 }
 
 /// Output transcript of a `K`-digit Renyi-2 blind-folding step (`b = 32`, digits in `[-16, 16]`),
-/// bound directly to `payload_commitment` and `mask_commitment` (matching
-/// `ArcheLat.Verifier.ExecutableFoldingVerifier.BlindFoldTranscript`).
+/// bound directly to `payload_commitment`, `mask_commitment`, and post-mask `challenge` (matching
+/// `ArcheLat.Verifier.ExecutableFoldingVerifier.BlindFoldTranscript` 1-to-1).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RenyiBlindTranscript<
     const D: usize,
@@ -861,6 +861,7 @@ pub struct RenyiBlindTranscript<
     pub digit_commitments: [[CycMod<D>; KAPPA]; K],
     pub payload_commitment: [CycMod<D>; KAPPA],
     pub mask_commitment: [CycMod<D>; KAPPA],
+    pub challenge: CycMod<D>,
 }
 
 /// Terminal single-prover IVC (`T_blind = 1`, `k_term = 4`) Renyi-2 blind-folding transcript alias.
@@ -884,9 +885,9 @@ pub type Renyi2PcdK7BlindTranscript<const D: usize, const KAPPA: usize, const N:
     RenyiBlindTranscript<D, KAPPA, N, K_RENYI_PCD_K7>;
 
 /// Constant-time secret-witness core of `K`-layer balanced base-32 Renyi-2 blind folding for
-/// caller-validated public `(a_mat, q, mu)`. Executes with zero secret-dependent conditional
-/// branches, zero early returns, and scrubs intermediate `decomp` buffers before returning
-/// `(transcript, status_ok)`.
+/// caller-validated public `(a_mat, challenge, q, mu)`. Computes `w_blind = r_mask + c * w_payload`
+/// with zero secret-dependent conditional branches, zero early returns, and scrubs intermediate
+/// `scaled_payload` and `decomp` buffers before returning `(transcript, status_ok)`.
 #[inline]
 pub(crate) fn blind_fold_renyi_ct_core<
     const D: usize,
@@ -897,19 +898,24 @@ pub(crate) fn blind_fold_renyi_ct_core<
     a_mat: &[[CycMod<D>; N]; KAPPA],
     w_payload: &[CycPoly<D>; N],
     r_mask: &[CycPoly<D>; N],
+    challenge: &CycPoly<D>,
     b_w: u128,
     sigma_renyi: u128,
     q: u64,
     mu: u128,
 ) -> (RenyiBlindTranscript<D, KAPPA, N, K>, u8) {
-    let pay_ok = black_box((vec_linf_norm(w_payload) <= b_w) as u8);
+    let pay_raw_ok = black_box((vec_linf_norm(w_payload) <= b_w) as u8);
+    let mut scaled_payload = poly_scale_vec_bounded(challenge, w_payload);
+    let pay_scaled_ok = black_box((vec_linf_norm(&scaled_payload) <= b_w) as u8);
     let mask_ok = black_box((vec_linf_norm(r_mask) <= sigma_renyi) as u8);
-    let mut status_ok = black_box(pay_ok & mask_ok);
+    let mut status_ok = black_box((pay_raw_ok & pay_scaled_ok) & mask_ok);
 
+    let challenge_mod = CycMod::from_cyc_poly_with_mu_unchecked(challenge, q, mu);
     let payload_commitment = ajtai_commit_mod_with_mu_unchecked(a_mat, w_payload, q, mu);
     let mask_commitment = ajtai_commit_mod_with_mu_unchecked(a_mat, r_mask, q, mu);
 
-    let w_blind = vec_add_wrapping(w_payload, r_mask);
+    let w_blind = vec_add_wrapping(r_mask, &scaled_payload);
+    scrub_cyc_vec(&mut scaled_payload);
     let mut digit_witnesses = [[CycPoly::<D>::zero(); N]; K];
 
     let mut j = 0;
@@ -940,15 +946,16 @@ pub(crate) fn blind_fold_renyi_ct_core<
             digit_commitments,
             payload_commitment,
             mask_commitment,
+            challenge: challenge_mod,
         },
         status_ok,
     )
 }
 
 /// Generic `K`-layer balanced base-32 Renyi-2 blind-folding executor.
-/// Routes all secret-witness operations through `blind_fold_renyi_ct_core` (branchless wrapping
-/// addition, constant-time status mask accumulation, zero secret early returns, and stack temporary
-/// scrubbing) and scrubs transcript buffers on rejection.
+/// Routes all secret-witness operations through `blind_fold_renyi_ct_core` (`w_blind = r_mask + c * w_payload`
+/// via branchless `poly_scale_vec_bounded` + wrapping addition, constant-time status mask accumulation,
+/// zero secret early returns, and stack temporary scrubbing) and scrubs transcript buffers on rejection.
 pub fn blind_fold_renyi_generic<
     const D: usize,
     const KAPPA: usize,
@@ -958,18 +965,21 @@ pub fn blind_fold_renyi_generic<
     a_mat: &[[CycMod<D>; N]; KAPPA],
     w_payload: &[CycPoly<D>; N],
     r_mask: &[CycPoly<D>; N],
+    challenge: &CycPoly<D>,
     b_w: u128,
     sigma_renyi: u128,
     verify_monomials: bool,
     q: u64,
 ) -> Option<RenyiBlindTranscript<D, KAPPA, N, K>> {
     let params_bad: bool = (D < 32)
+        | (D > (1usize << 14))
         | (!D.is_power_of_two())
         | (KAPPA == 0)
         | (N == 0)
         | (K == 0)
         | (b_w >= VERIFIER_MAX_SCALE_PARAM)
         | (sigma_renyi >= VERIFIER_MAX_SCALE_PARAM)
+        | (challenge.linf_norm() >= VERIFIER_MAX_SCALE_PARAM)
         | balanced_capacity_checked(32, K).is_none()
         | (!is_canonical_matrix(a_mat, q));
     if black_box(params_bad) {
@@ -977,7 +987,7 @@ pub fn blind_fold_renyi_generic<
     }
     let mu = barrett_mu_u128(q);
     let (mut tr, mut status_ok) =
-        blind_fold_renyi_ct_core(a_mat, w_payload, r_mask, b_w, sigma_renyi, q, mu);
+        blind_fold_renyi_ct_core(a_mat, w_payload, r_mask, challenge, b_w, sigma_renyi, q, mu);
 
     if verify_monomials {
         let mut j = 0;
@@ -1019,8 +1029,10 @@ pub fn blind_fold_renyi_generic<
         let mut sum_pay_mask = [CycMod::<D>::zero_unchecked(q); KAPPA];
         let mut r_idx = 0;
         while r_idx < KAPPA {
-            sum_pay_mask[r_idx] =
-                tr.payload_commitment[r_idx].add_mod_unchecked(&tr.mask_commitment[r_idx]);
+            let c_pay = tr
+                .challenge
+                .mul_negacyclic_mod_with_mu_unchecked(&tr.payload_commitment[r_idx], mu);
+            sum_pay_mask[r_idx] = tr.mask_commitment[r_idx].add_mod_unchecked(&c_pay);
             r_idx += 1;
         }
         status_ok &= black_box((recon_cm == direct_cm) as u8);
@@ -1055,7 +1067,7 @@ pub fn blind_fold_renyi_generic<
 ///    (or bit-free quadratic monomial extraction `verify_monomial_digit_proof` when `verify_monomials == true`).
 /// 6. `ReconstructionMismatch`: enforces `sum_{m=0}^{K-1} 32^m * d_{m,j} == w_blind[j]` for all `j`.
 /// 7. `CommitmentMismatch`: enforces `A * (d_m mod q) == tr.digit_commitments[m]` for all `m`.
-/// 8. `PayloadCommitmentMismatch`: enforces `A * (w_blind mod q) == (payload_commitment + mask_commitment) mod q`.
+/// 8. `PayloadCommitmentMismatch`: enforces `A * (w_blind mod q) == (mask_commitment + challenge * payload_commitment) mod q`.
 pub fn blind_fold_verify_l2_gated_detailed<
     const D: usize,
     const KAPPA: usize,
@@ -1080,6 +1092,8 @@ pub fn blind_fold_verify_l2_gated_detailed<
         || !is_canonical_matrix(a_mat, q)
         || !is_canonical_cm_vec(&tr.payload_commitment, q)
         || !is_canonical_cm_vec(&tr.mask_commitment, q)
+        || tr.challenge.modulus != q
+        || !tr.challenge.is_canonical()
     {
         return Err(VerifyError::InvalidDimensionsOrModulus);
     }
@@ -1187,11 +1201,14 @@ pub fn blind_fold_verify_l2_gated_detailed<
         m += 1;
     }
 
-    // Gate 8: PayloadCommitmentMismatch
+    // Gate 8: PayloadCommitmentMismatch (`A * (w_blind mod q) == (mask_commitment + c * payload_commitment) mod q`)
     let w_blind_cm = ajtai_commit_mod_with_mu_unchecked(a_mat, &tr.blinded_witness, q, mu);
     let mut row = 0;
     while row < KAPPA {
-        let expected_row = tr.payload_commitment[row].add_mod_unchecked(&tr.mask_commitment[row]);
+        let c_pay = tr
+            .challenge
+            .mul_negacyclic_mod_with_mu_unchecked(&tr.payload_commitment[row], mu);
+        let expected_row = tr.mask_commitment[row].add_mod_unchecked(&c_pay);
         if w_blind_cm[row] != expected_row {
             return Err(VerifyError::PayloadCommitmentMismatch);
         }
@@ -1223,6 +1240,7 @@ pub fn blind_fold_renyi2_terminal_ivc<const D: usize, const KAPPA: usize, const 
     a_mat: &[[CycMod<D>; N]; KAPPA],
     w_payload: &[CycPoly<D>; N],
     r_mask: &[CycPoly<D>; N],
+    challenge: &CycPoly<D>,
     b_w: u128,
     verify_monomials: bool,
     q: u64,
@@ -1240,6 +1258,7 @@ pub fn blind_fold_renyi2_terminal_ivc<const D: usize, const KAPPA: usize, const 
         a_mat,
         w_payload,
         r_mask,
+        challenge,
         b_w,
         sigma_term,
         verify_monomials,
@@ -1252,6 +1271,7 @@ pub fn blind_fold_renyi2_terminal_symphony<const D: usize, const KAPPA: usize, c
     a_mat: &[[CycMod<D>; N]; KAPPA],
     w_payload: &[CycPoly<D>; N],
     r_mask: &[CycPoly<D>; N],
+    challenge: &CycPoly<D>,
     b_w: u128,
     verify_monomials: bool,
     q: u64,
@@ -1261,6 +1281,7 @@ pub fn blind_fold_renyi2_terminal_symphony<const D: usize, const KAPPA: usize, c
         a_mat,
         w_payload,
         r_mask,
+        challenge,
         b_w,
         sigma_term_sym,
         verify_monomials,
@@ -1273,6 +1294,7 @@ pub fn blind_fold_renyi2<const D: usize, const KAPPA: usize, const N: usize>(
     a_mat: &[[CycMod<D>; N]; KAPPA],
     w_payload: &[CycPoly<D>; N],
     r_mask: &[CycPoly<D>; N],
+    challenge: &CycPoly<D>,
     b_w: u128,
     verify_monomials: bool,
     q: u64,
@@ -1282,6 +1304,7 @@ pub fn blind_fold_renyi2<const D: usize, const KAPPA: usize, const N: usize>(
         a_mat,
         w_payload,
         r_mask,
+        challenge,
         b_w,
         sigma_renyi,
         verify_monomials,
@@ -1294,6 +1317,7 @@ pub fn blind_fold_renyi2_pcd_k6<const D: usize, const KAPPA: usize, const N: usi
     a_mat: &[[CycMod<D>; N]; KAPPA],
     w_payload: &[CycPoly<D>; N],
     r_mask: &[CycPoly<D>; N],
+    challenge: &CycPoly<D>,
     b_w: u128,
     verify_monomials: bool,
     q: u64,
@@ -1311,6 +1335,7 @@ pub fn blind_fold_renyi2_pcd_k6<const D: usize, const KAPPA: usize, const N: usi
         a_mat,
         w_payload,
         r_mask,
+        challenge,
         b_w,
         sigma_pcd,
         verify_monomials,
@@ -1324,11 +1349,12 @@ pub fn blind_fold_renyi2_vec256<const D: usize, const KAPPA: usize, const N: usi
     a_mat: &[[CycMod<D>; N]; KAPPA],
     w_payload: &[CycPoly<D>; N],
     r_mask: &[CycPoly<D>; N],
+    challenge: &CycPoly<D>,
     b_w: u128,
     verify_monomials: bool,
     q: u64,
 ) -> Option<Renyi2Vec256BlindTranscript<D, KAPPA, N>> {
-    blind_fold_renyi2_pcd_k6(a_mat, w_payload, r_mask, b_w, verify_monomials, q)
+    blind_fold_renyi2_pcd_k6(a_mat, w_payload, r_mask, challenge, b_w, verify_monomials, q)
 }
 
 /// Executes high-margin per-round PCD (`T = 2^20`, `m <= 5,760`, `k_pcd = 7`, `sigma_pcd = 2^30`).
@@ -1336,6 +1362,7 @@ pub fn blind_fold_renyi2_pcd_k7<const D: usize, const KAPPA: usize, const N: usi
     a_mat: &[[CycMod<D>; N]; KAPPA],
     w_payload: &[CycPoly<D>; N],
     r_mask: &[CycPoly<D>; N],
+    challenge: &CycPoly<D>,
     b_w: u128,
     verify_monomials: bool,
     q: u64,
@@ -1349,6 +1376,7 @@ pub fn blind_fold_renyi2_pcd_k7<const D: usize, const KAPPA: usize, const N: usi
         a_mat,
         w_payload,
         r_mask,
+        challenge,
         b_w,
         sigma_pcd,
         verify_monomials,
@@ -1705,12 +1733,13 @@ pub mod ct_audit {
         a_mat: &[[CycMod<64>; 2]; 1],
         w_payload: &[CycPoly<64>; 2],
         r_mask: &[CycPoly<64>; 2],
+        challenge: &CycPoly<64>,
         b_w: u128,
         sigma_renyi: u128,
         q: u64,
         mu: u128,
     ) -> (RenyiBlindTranscript<64, 1, 2, 4>, u8) {
-        blind_fold_renyi_ct_core(a_mat, w_payload, r_mask, b_w, sigma_renyi, q, mu)
+        blind_fold_renyi_ct_core(a_mat, w_payload, r_mask, challenge, b_w, sigma_renyi, q, mu)
     }
 
     #[inline(never)]

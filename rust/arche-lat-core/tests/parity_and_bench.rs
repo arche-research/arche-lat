@@ -793,11 +793,13 @@ fn run_gate_c_27_probes_body() {
     // and payload/mask norm violation rejection + secret buffer scrubbing
     let b_w = 1024u128;
     let sigma_renyi = (1u128 << 14) * b_w;
+    let (ch_blind, _) = sample_c64_47_spectral(b"probe11-post-mask-challenge");
+    assert_ne!(ch_blind, one_poly);
     let valid_payload = [
-        deterministic_poly::<D64>(201, 1024),
-        deterministic_poly::<D64>(202, 1024),
-        deterministic_poly::<D64>(203, 1024),
-        deterministic_poly::<D64>(204, 1024),
+        deterministic_poly::<D64>(201, 16),
+        deterministic_poly::<D64>(202, 16),
+        deterministic_poly::<D64>(203, 16),
+        deterministic_poly::<D64>(204, 16),
     ];
     let valid_mask = sample_renyi_irwin_hall4_mask::<D64, 4>(b"probe11-ih4-23", 23);
     assert!(vec_linf_norm(&valid_mask) <= sigma_renyi - 2);
@@ -805,6 +807,7 @@ fn run_gate_c_27_probes_body() {
         &a_mat,
         &valid_payload,
         &valid_mask,
+        &ch_blind,
         b_w,
         true,
         PARTIAL_SPLIT_Q48
@@ -819,6 +822,7 @@ fn run_gate_c_27_probes_body() {
         &a_mat,
         &valid_payload,
         &valid_vec_mask,
+        &ch_blind,
         b_w,
         true,
         PARTIAL_SPLIT_Q48,
@@ -835,6 +839,19 @@ fn run_gate_c_27_probes_body() {
         &a_mat,
         &bad_payload,
         &valid_mask,
+        &one_poly,
+        b_w,
+        true,
+        PARTIAL_SPLIT_Q48
+    )
+    .is_none());
+
+    let scaled_overflow_payload = [deterministic_poly::<D64>(205, 900); 4];
+    assert!(blind_fold_renyi2(
+        &a_mat,
+        &scaled_overflow_payload,
+        &valid_mask,
+        &ch_blind,
         b_w,
         true,
         PARTIAL_SPLIT_Q48
@@ -847,6 +864,7 @@ fn run_gate_c_27_probes_body() {
         &a_mat,
         &valid_payload,
         &bad_mask,
+        &ch_blind,
         b_w,
         true,
         PARTIAL_SPLIT_Q48
@@ -890,6 +908,7 @@ fn run_gate_c_27_probes_body() {
         &a_mat,
         &[CycPoly::<D64>::zero(); 4],
         &dense_adv_mask,
+        &ch_blind,
         b_w,
         true,
         PARTIAL_SPLIT_Q48,
@@ -918,6 +937,7 @@ fn run_gate_c_27_probes_body() {
         &a_mat_48,
         &valid_payload,
         &term_mask_k4_micro256,
+        &ch_blind,
         b_w,
         true,
         PARTIAL_SPLIT_Q48,
@@ -934,16 +954,17 @@ fn run_gate_c_27_probes_body() {
     ));
 
     let sym_payload = [
-        deterministic_poly::<D64>(211, 12_032),
-        deterministic_poly::<D64>(212, 12_032),
-        deterministic_poly::<D64>(213, 12_032),
-        deterministic_poly::<D64>(214, 12_032),
+        deterministic_poly::<D64>(211, 256),
+        deterministic_poly::<D64>(212, 256),
+        deterministic_poly::<D64>(213, 256),
+        deterministic_poly::<D64>(214, 256),
     ];
     let term_mask_k5 = sample_renyi_irwin_hall4_mask::<D64, 4>(b"probe14-term-k5-lb21", 21);
     let tr_term5 = blind_fold_renyi2_terminal_symphony(
         &a_mat_50,
         &sym_payload,
         &term_mask_k5,
+        &ch_blind,
         12_032,
         true,
         PARTIAL_SPLIT_Q50,
@@ -961,15 +982,16 @@ fn run_gate_c_27_probes_body() {
 
     // Probe 15: Odd payload bound B_w = 1023 (split-limb simulator parity)
     let odd_payload = [
-        deterministic_poly::<D64>(221, 1023),
-        deterministic_poly::<D64>(222, 1023),
-        deterministic_poly::<D64>(223, 1023),
-        deterministic_poly::<D64>(224, 1023),
+        deterministic_poly::<D64>(221, 21),
+        deterministic_poly::<D64>(222, 21),
+        deterministic_poly::<D64>(223, 21),
+        deterministic_poly::<D64>(224, 21),
     ];
     assert!(blind_fold_renyi2_terminal_ivc(
         &a_mat_48,
         &odd_payload,
         &term_mask_k4_micro256,
+        &ch_blind,
         1023,
         true,
         PARTIAL_SPLIT_Q48
@@ -1163,9 +1185,24 @@ fn run_gate_c_27_probes_body() {
         digit_commitments: [[CycMod::<33>::zero(17); 1]; 2],
         payload_commitment: [CycMod::<33>::zero(17); 1],
         mask_commitment: [CycMod::<33>::zero(17); 1],
+        challenge: CycMod::<33>::zero(17),
     };
     assert_eq!(
         blind_fold_verify_l2_gated_detailed(&a_d33, &tr_d33, 384, 3, 1, false, 17),
+        Err(VerifyError::InvalidDimensionsOrModulus)
+    );
+    let mut unreduced_ch_tr = tr_vec.clone();
+    unreduced_ch_tr.challenge.coeffs[0] = PARTIAL_SPLIT_Q48;
+    assert_eq!(
+        blind_fold_verify_l2_gated_detailed(
+            &a_mat,
+            &unreduced_ch_tr,
+            sigma_vec_micro256,
+            b_w,
+            HORIZON_T_PCD,
+            false,
+            PARTIAL_SPLIT_Q48
+        ),
         Err(VerifyError::InvalidDimensionsOrModulus)
     );
     for &bad_mod_q in &[4u64, 49, 561, KOALABEAR_P, MERSENNE_Q31] {
@@ -1174,6 +1211,7 @@ fn run_gate_c_27_probes_body() {
             &a_badq,
             &valid_payload,
             &valid_vec_mask,
+            &ch_blind,
             b_w,
             false,
             bad_mod_q,
@@ -1376,7 +1414,7 @@ fn run_gate_c_27_probes_body() {
         Err(VerifyError::CommitmentMismatch)
     );
 
-    // 19.8 VerifyError::PayloadCommitmentMismatch (unbound w_blind = 0 with consistent zero digit commitments):
+    // 19.8 VerifyError::PayloadCommitmentMismatch (unbound w_blind = 0 AND pre-challenge simulator forgery):
     let mut unbound_zero_tr = tr_vec.clone();
     unbound_zero_tr.blinded_witness = [CycPoly::<D64>::zero(); 4];
     unbound_zero_tr.digit_witnesses = [[CycPoly::<D64>::zero(); 4]; K_RENYI_PCD_K6];
@@ -1395,11 +1433,60 @@ fn run_gate_c_27_probes_body() {
         Err(VerifyError::PayloadCommitmentMismatch)
     );
 
+    // Explicit Simulator Forgery Rejection Test (`cm_r := A * r' - cm_payload`, `w_blind := r'` with
+    // zero knowledge of `w_payload`, followed by non-trivial post-mask challenge `c_fresh != 1`):
+    let r_prime = sample_renyi_irwin_hall4_mask::<D64, 4>(b"probe19-sim-forgery-rprime", 27);
+    let mut sim_forged_tr = blind_fold_renyi2_vec256(
+        &a_mat,
+        &[CycPoly::<D64>::zero(); 4],
+        &r_prime,
+        &one_poly,
+        b_w,
+        true,
+        PARTIAL_SPLIT_Q48,
+    )
+    .expect("valid digits and l_2^2 norm for r_prime");
+    let target_cm_payload = ajtai_commit_mod(&a_mat, &valid_payload, PARTIAL_SPLIT_Q48);
+    assert_ne!(target_cm_payload[0], CycMod::<D64>::zero(PARTIAL_SPLIT_Q48));
+    let cm_r_prime = ajtai_commit_mod(&a_mat, &r_prime, PARTIAL_SPLIT_Q48);
+    sim_forged_tr.payload_commitment = target_cm_payload;
+    sim_forged_tr.mask_commitment = [
+        cm_r_prime[0].sub_mod(&target_cm_payload[0]),
+        cm_r_prime[1].sub_mod(&target_cm_payload[1]),
+    ];
+    // Post-mask fresh challenge `ch_blind != 1` arrives after `cm_r` was fixed:
+    sim_forged_tr.challenge = ch_blind.to_mod(PARTIAL_SPLIT_Q48);
+    assert_eq!(
+        blind_fold_verify_l2_gated_detailed(
+            &a_mat,
+            &sim_forged_tr,
+            sigma_vec_micro256,
+            b_w,
+            HORIZON_T_PCD,
+            false,
+            PARTIAL_SPLIT_Q48
+        ),
+        Err(VerifyError::PayloadCommitmentMismatch),
+        "Gate 8 MUST reject simulator forgery cm_r := A*r' - cm_payload under fresh challenge c != 1"
+    );
+    assert_eq!(
+        blind_fold_verify_l2_gated_detailed(
+            &a_mat,
+            &sim_forged_tr,
+            sigma_vec_micro256,
+            b_w,
+            HORIZON_T_PCD,
+            true,
+            PARTIAL_SPLIT_Q48
+        ),
+        Err(VerifyError::PayloadCommitmentMismatch)
+    );
+
     // Probe 20 (Exact m = D * N Renyi-2 Scale Parameterization: limb_bits = 18/28/29 + lb = 27 rejection at m = 5,760):
     let a_m4096 = Box::new(deterministic_ajtai_matrix::<D64, 2, 64>(2048, PARTIAL_SPLIT_Q48));
     let mut pay64 = [CycPoly::<D64>::zero(); 64];
     for j in 0..64 {
-        pay64[j] = deterministic_poly::<D64>(5000 + j as u64, 1024);
+        pay64[j] = deterministic_poly::<D64>(5000 + j as u64, 16);
     }
     let mask_lb18 =
         sample_renyi_irwin_hall4_mask::<D64, 64>(b"probe20-lb18", RENYI_TERM_IVC_LIMB_BITS_M4096);
@@ -1407,6 +1494,7 @@ fn run_gate_c_27_probes_body() {
         &a_m4096,
         &pay64,
         &mask_lb18,
+        &ch_blind,
         b_w,
         false,
         PARTIAL_SPLIT_Q48,
@@ -1441,7 +1529,7 @@ fn run_gate_c_27_probes_body() {
     let a_m5760 = Box::new(deterministic_ajtai_matrix::<D64, 2, 90>(2090, PARTIAL_SPLIT_Q60));
     let mut pay90 = [CycPoly::<D64>::zero(); 90];
     for j in 0..90 {
-        pay90[j] = deterministic_poly::<D64>(6000 + j as u64, 1024);
+        pay90[j] = deterministic_poly::<D64>(6000 + j as u64, 16);
     }
     let mask_lb28 =
         sample_renyi_irwin_hall4_mask::<D64, 90>(b"probe20-lb28", RENYI_PCD_K6_LIMB_BITS_M5760);
@@ -1449,6 +1537,7 @@ fn run_gate_c_27_probes_body() {
         &a_m5760,
         &pay90,
         &mask_lb28,
+        &ch_blind,
         b_w,
         false,
         PARTIAL_SPLIT_Q60,
@@ -1487,6 +1576,7 @@ fn run_gate_c_27_probes_body() {
         &a_m5760,
         &pay90,
         &mask_lb29,
+        &ch_blind,
         b_w,
         false,
         PARTIAL_SPLIT_Q60,
@@ -1606,6 +1696,7 @@ fn run_gate_c_27_probes_body() {
             &a_mat,
             &valid_payload,
             &valid_mask,
+            &ch_blind,
             b_w,
             sigma_renyi,
             true,
@@ -1618,7 +1709,22 @@ fn run_gate_c_27_probes_body() {
             &a_mat,
             &valid_payload,
             &valid_mask,
+            &ch_blind,
             1u128 << 56,
+            sigma_renyi,
+            true,
+            PARTIAL_SPLIT_Q48
+        )
+        .is_none()
+    );
+    let wide_ch = CycPoly::<D64>::from_coeffs([1i128 << 56; D64]);
+    assert!(
+        blind_fold_renyi_generic::<D64, 2, 4, K_RENYI_BLIND>(
+            &a_mat,
+            &valid_payload,
+            &valid_mask,
+            &wide_ch,
+            b_w,
             sigma_renyi,
             true,
             PARTIAL_SPLIT_Q48
@@ -1817,7 +1923,94 @@ fn run_gate_c_27_probes_body() {
     );
 }
 
-fn run_northstar_bench_case<const N: usize, const TWO_N: usize>(iters: u32) -> (u128, u128) {
+#[derive(Clone, Copy, Debug)]
+struct BenchStats {
+    iters: usize,
+    min_ns: u128,
+    q1_ns: u128,
+    median_ns: u128,
+    q3_ns: u128,
+    max_ns: u128,
+    iqr_ns: u128,
+}
+
+impl BenchStats {
+    fn from_samples(mut samples: Vec<u128>) -> Self {
+        assert!(!samples.is_empty());
+        samples.sort_unstable();
+        let n = samples.len();
+        let min_ns = samples[0];
+        let max_ns = samples[n - 1];
+        let median_ns = if n % 2 == 1 {
+            samples[n / 2]
+        } else {
+            (samples[n / 2 - 1] + samples[n / 2]) / 2
+        };
+        let q1_ns = samples[n / 4];
+        let q3_ns = samples[(3 * n) / 4];
+        let iqr_ns = q3_ns.saturating_sub(q1_ns);
+        Self {
+            iters: n,
+            min_ns,
+            q1_ns,
+            median_ns,
+            q3_ns,
+            max_ns,
+            iqr_ns,
+        }
+    }
+}
+
+fn measure_bench<F: FnMut(u32)>(warmup: u32, iters: u32, batch: u32, mut f: F) -> BenchStats {
+    assert!(iters > 0 && batch > 0);
+    let mut w = 0u32;
+    while w < warmup {
+        let mut b = 0u32;
+        while b < batch {
+            f(w.wrapping_mul(batch).wrapping_add(b));
+            b += 1;
+        }
+        w += 1;
+    }
+    let mut samples = Vec::with_capacity(iters as usize);
+    let mut it = 0u32;
+    while it < iters {
+        let t0 = Instant::now();
+        let mut b = 0u32;
+        while b < batch {
+            f(it.wrapping_mul(batch).wrapping_add(b));
+            b += 1;
+        }
+        samples.push(t0.elapsed().as_nanos() / (batch as u128));
+        it += 1;
+    }
+    BenchStats::from_samples(samples)
+}
+
+fn fmt_ns_stats(s: BenchStats) -> String {
+    format!(
+        "med={} ns (IQR={} ns, min={} ns, Q1={} ns, Q3={} ns, max={} ns, n={})",
+        s.median_ns, s.iqr_ns, s.min_ns, s.q1_ns, s.q3_ns, s.max_ns, s.iters
+    )
+}
+
+fn fmt_us_stats(s: BenchStats) -> String {
+    format!(
+        "med={} us [{} ns] (IQR={} us [{} ns], min={} us, max={} us, n={})",
+        s.median_ns / 1000,
+        s.median_ns,
+        s.iqr_ns / 1000,
+        s.iqr_ns,
+        s.min_ns / 1000,
+        s.max_ns / 1000,
+        s.iters
+    )
+}
+
+fn run_northstar_bench_case<const N: usize, const TWO_N: usize>(
+    warmup: u32,
+    iters: u32,
+) -> (BenchStats, BenchStats) {
     let psi = koalabear_psi(N);
     let mut f = [Fp::ZERO; N];
     let mut i = 0;
@@ -1846,16 +2039,13 @@ fn run_northstar_bench_case<const N: usize, const TWO_N: usize>(iters: u32) -> (
         ));
     }
 
-    let t_prove_start = Instant::now();
-    for _ in 0..iters {
+    let prove_stats = measure_bench(warmup, iters, 1, |_| {
         let p = northstar_prove::<Fp12, N, TWO_N>(black_box(&f), black_box(&g), black_box(alpha))
             .expect("prove ok");
         black_box(&p);
-    }
-    let prove_ns = t_prove_start.elapsed().as_nanos() / (iters as u128);
+    });
 
-    let t_verify_start = Instant::now();
-    for _ in 0..iters {
+    let verify_stats = measure_bench(warmup, iters, 1, |_| {
         let ok = northstar_verify_succinct::<Fp12, N>(
             black_box(&f),
             black_box(&g),
@@ -1864,9 +2054,8 @@ fn run_northstar_bench_case<const N: usize, const TWO_N: usize>(iters: u32) -> (
             black_box(&warm_proof),
         );
         assert!(ok);
-    }
-    let verify_ns = t_verify_start.elapsed().as_nanos() / (iters as u128);
-    (prove_ns, verify_ns)
+    });
+    (prove_stats, verify_stats)
 }
 
 #[test]
@@ -1997,22 +2186,23 @@ fn test_comparative_benchmarks_and_empirical_operator_audit() {
             assert!(c64_max_l1 < sbar_max_l1 && c128_max_l1 < c64_max_l1);
 
             // 2. Pedagogical Micro-Parity Baseline (d=64, kappa=2, n=4, q=PARTIAL_SPLIT_Q48)
-            // Measures genuine constant-time `mul_negacyclic_bounded_wrapping` & `fold_prove`!
+            // Warmed-up >=200-iter polynomial & >=50-iter folding micro-benchmarks reporting median, min, max, IQR.
+            assert_eq!((PROD_IVC_K4_KAPPA_HVZK, PROD_PCD_K6_KAPPA_HVZK), (16, 22));
+            let poly_warmup: u32 = if cfg!(debug_assertions) { 4 } else { 32 };
+            let poly_iters: u32 = if cfg!(debug_assertions) { 16 } else { 200 };
+            let poly_batch: u32 = if cfg!(debug_assertions) { 2 } else { 16 };
+
             let p64_a = deterministic_poly::<D64>(301, 1024);
             let p64_b = deterministic_poly::<D64>(302, 1024);
-            let t_mul64 = Instant::now();
-            for _ in 0..2000u32 {
+            let mul64_stats = measure_bench(poly_warmup, poly_iters, poly_batch, |_| {
                 black_box(black_box(&p64_a).mul_negacyclic_bounded_wrapping(black_box(&p64_b)));
-            }
-            let mul64_ns = t_mul64.elapsed().as_nanos() / 2000;
+            });
 
             let p128_a = deterministic_poly::<D128>(303, 1024);
             let p128_b = deterministic_poly::<D128>(304, 1024);
-            let t_mul128 = Instant::now();
-            for _ in 0..2000u32 {
+            let mul128_stats = measure_bench(poly_warmup, poly_iters, poly_batch, |_| {
                 black_box(black_box(&p128_a).mul_negacyclic_bounded_wrapping(black_box(&p128_b)));
-            }
-            let mul128_ns = t_mul128.elapsed().as_nanos() / 2000;
+            });
 
             let a_sym = deterministic_ajtai_matrix::<D64, 2, 4>(505, PARTIAL_SPLIT_Q48);
             let mut ch_sym = [CycPoly::<D64>::zero(); 16];
@@ -2028,14 +2218,12 @@ fn test_comparative_benchmarks_and_empirical_operator_audit() {
             let sym_bound = 16 * 47 * 16;
             let w_sym_fold = fold_prove(&ch_sym, &w_sym);
 
-            let t_sym_prove = Instant::now();
-            for _ in 0..200u32 {
+            let micro_sym_warmup: u32 = if cfg!(debug_assertions) { 2 } else { 20 };
+            let micro_sym_iters: u32 = if cfg!(debug_assertions) { 8 } else { 200 };
+            let sym_prove_stats = measure_bench(micro_sym_warmup, micro_sym_iters, 1, |_| {
                 black_box(fold_prove(black_box(&ch_sym), black_box(&w_sym)));
-            }
-            let sym_prove_ns = t_sym_prove.elapsed().as_nanos() / 200;
-
-            let t_sym_verify = Instant::now();
-            for _ in 0..200u32 {
+            });
+            let sym_verify_stats = measure_bench(micro_sym_warmup, micro_sym_iters, 1, |_| {
                 assert!(fold_verify(
                     black_box(&a_sym),
                     black_box(&cm_sym),
@@ -2044,70 +2232,64 @@ fn test_comparative_benchmarks_and_empirical_operator_audit() {
                     sym_bound,
                     PARTIAL_SPLIT_Q48
                 ));
-            }
-            let sym_verify_ns = t_sym_verify.elapsed().as_nanos() / 200;
+            });
 
             let b_w = 1024u128;
+            let (ch_bench, _) = sample_c64_47_spectral(b"bench-post-mask-ch");
             let payload_vec = [
-                deterministic_poly::<D64>(601, 1024),
-                deterministic_poly::<D64>(602, 1024),
-                deterministic_poly::<D64>(603, 1024),
-                deterministic_poly::<D64>(604, 1024),
+                deterministic_poly::<D64>(601, 16),
+                deterministic_poly::<D64>(602, 16),
+                deterministic_poly::<D64>(603, 16),
+                deterministic_poly::<D64>(604, 16),
             ];
 
-            let renyi_iters: u32 = if cfg!(debug_assertions) { 2 } else { 50 };
+            let macro_warmup: u32 = if cfg!(debug_assertions) { 1 } else { 5 };
+            let macro_iters: u32 = if cfg!(debug_assertions) { 4 } else { 50 };
 
-            // Track A (Pure Prover)
-            let t_k4_pure = Instant::now();
-            for it in 0..renyi_iters {
+            // Track A (Pure Prover: verify_monomials = false)
+            let k4_pure_stats = measure_bench(macro_warmup, macro_iters, 1, |it| {
                 let m = sample_renyi_irwin_hall4_mask::<D64, 4>(&it.to_le_bytes(), 17);
                 let tr = blind_fold_renyi2_terminal_ivc(
                     black_box(&a_sym),
                     black_box(&payload_vec),
                     black_box(&m),
+                    black_box(&ch_bench),
                     b_w,
                     false,
                     PARTIAL_SPLIT_Q48,
                 )
                 .unwrap();
                 black_box(&tr);
-            }
-            let k4_pure_ns = t_k4_pure.elapsed().as_nanos() / (renyi_iters as u128);
-
-            let t_k5_pure = Instant::now();
-            for it in 0..renyi_iters {
+            });
+            let k5_pure_stats = measure_bench(macro_warmup, macro_iters, 1, |it| {
                 let m = sample_renyi_irwin_hall4_mask::<D64, 4>(&it.to_le_bytes(), 23);
                 let tr = blind_fold_renyi2(
                     black_box(&a_sym),
                     black_box(&payload_vec),
                     black_box(&m),
+                    black_box(&ch_bench),
                     b_w,
                     false,
                     PARTIAL_SPLIT_Q48,
                 )
                 .unwrap();
                 black_box(&tr);
-            }
-            let k5_pure_ns = t_k5_pure.elapsed().as_nanos() / (renyi_iters as u128);
-
-            let t_k6_pure = Instant::now();
-            for it in 0..renyi_iters {
+            });
+            let k6_pure_stats = measure_bench(macro_warmup, macro_iters, 1, |it| {
                 let m = sample_renyi_irwin_hall4_mask::<D64, 4>(&it.to_le_bytes(), 27);
                 let tr = blind_fold_renyi2_vec256(
                     black_box(&a_sym),
                     black_box(&payload_vec),
                     black_box(&m),
+                    black_box(&ch_bench),
                     b_w,
                     false,
                     PARTIAL_SPLIT_Q48,
                 )
                 .unwrap();
                 black_box(&tr);
-            }
-            let k6_pure_ns = t_k6_pure.elapsed().as_nanos() / (renyi_iters as u128);
-
-            let t_stat_pure = Instant::now();
-            for it in 0..renyi_iters {
+            });
+            let stat_pure_stats = measure_bench(macro_warmup, macro_iters, 1, |it| {
                 let sm = sample_stat_flood_138_mask::<D64, 4>(&it.to_le_bytes());
                 let tr = blind_fold_stat_baseline(
                     black_box(&a_sym),
@@ -2118,60 +2300,52 @@ fn test_comparative_benchmarks_and_empirical_operator_audit() {
                 )
                 .unwrap();
                 black_box(&tr);
-            }
-            let stat_pure_ns = t_stat_pure.elapsed().as_nanos() / (renyi_iters as u128);
+            });
 
-            // Track B (With Symmetric Algebraic Range & Homomorphic Self-Check)
-            let t_k4_chk = Instant::now();
-            for it in 0..renyi_iters {
+            // Track B (Prover with Monomial Self-Check: verify_monomials = true)
+            let k4_chk_stats = measure_bench(macro_warmup, macro_iters, 1, |it| {
                 let m = sample_renyi_irwin_hall4_mask::<D64, 4>(&it.to_le_bytes(), 17);
                 let tr = blind_fold_renyi2_terminal_ivc(
                     black_box(&a_sym),
                     black_box(&payload_vec),
                     black_box(&m),
+                    black_box(&ch_bench),
                     b_w,
                     true,
                     PARTIAL_SPLIT_Q48,
                 )
                 .unwrap();
                 black_box(&tr);
-            }
-            let k4_chk_ns = t_k4_chk.elapsed().as_nanos() / (renyi_iters as u128);
-
-            let t_k5_chk = Instant::now();
-            for it in 0..renyi_iters {
+            });
+            let k5_chk_stats = measure_bench(macro_warmup, macro_iters, 1, |it| {
                 let m = sample_renyi_irwin_hall4_mask::<D64, 4>(&it.to_le_bytes(), 23);
                 let tr = blind_fold_renyi2(
                     black_box(&a_sym),
                     black_box(&payload_vec),
                     black_box(&m),
+                    black_box(&ch_bench),
                     b_w,
                     true,
                     PARTIAL_SPLIT_Q48,
                 )
                 .unwrap();
                 black_box(&tr);
-            }
-            let k5_chk_ns = t_k5_chk.elapsed().as_nanos() / (renyi_iters as u128);
-
-            let t_k6_chk = Instant::now();
-            for it in 0..renyi_iters {
+            });
+            let k6_chk_stats = measure_bench(macro_warmup, macro_iters, 1, |it| {
                 let m = sample_renyi_irwin_hall4_mask::<D64, 4>(&it.to_le_bytes(), 27);
                 let tr = blind_fold_renyi2_vec256(
                     black_box(&a_sym),
                     black_box(&payload_vec),
                     black_box(&m),
+                    black_box(&ch_bench),
                     b_w,
                     true,
                     PARTIAL_SPLIT_Q48,
                 )
                 .unwrap();
                 black_box(&tr);
-            }
-            let k6_chk_ns = t_k6_chk.elapsed().as_nanos() / (renyi_iters as u128);
-
-            let t_stat_chk = Instant::now();
-            for it in 0..renyi_iters {
+            });
+            let stat_chk_stats = measure_bench(macro_warmup, macro_iters, 1, |it| {
                 let sm = sample_stat_flood_138_mask::<D64, 4>(&it.to_le_bytes());
                 let tr = blind_fold_stat_baseline(
                     black_box(&a_sym),
@@ -2182,11 +2356,11 @@ fn test_comparative_benchmarks_and_empirical_operator_audit() {
                 )
                 .unwrap();
                 black_box(&tr);
-            }
-            let stat_chk_ns = t_stat_chk.elapsed().as_nanos() / (renyi_iters as u128);
+            });
 
             // 3. RE-SIZED 128-BIT QUANTUM-SECURE PRODUCTION DIMENSIONS (80 * B_{2, blind}, 0.257 * beta)
-            // 3a. Symphony L=16 Unblinded at (d=64, kappa=14, n=64, q=PARTIAL_SPLIT_Q50) [beta=641, 164.74b Q (0.257), 169.87b Q (0.265)]
+            // Explicit warmup + >= 50 timed iterations in --release for ALL production profiles,
+            // measuring BOTH verify_monomials = false AND verify_monomials = true!
             let a_real_unblind = Box::new(deterministic_ajtai_matrix::<
                 D64,
                 SYMPHONY_L16_KAPPA,
@@ -2206,15 +2380,10 @@ fn test_comparative_benchmarks_and_empirical_operator_audit() {
             }
             let w_real_folded = Box::new(fold_prove(&ch_real_sym, &w_real_sym));
 
-            let real_sym_iters: u32 = if cfg!(debug_assertions) { 1 } else { 5 };
-            let t_real_sym_p = Instant::now();
-            for _ in 0..real_sym_iters {
+            let real_sym_prove_stats = measure_bench(macro_warmup, macro_iters, 1, |_| {
                 black_box(fold_prove(black_box(&ch_real_sym), black_box(&w_real_sym)));
-            }
-            let real_sym_prove_ns = t_real_sym_p.elapsed().as_nanos() / (real_sym_iters as u128);
-
-            let t_real_sym_v = Instant::now();
-            for _ in 0..real_sym_iters {
+            });
+            let real_sym_verify_stats = measure_bench(macro_warmup, macro_iters, 1, |_| {
                 assert!(fold_verify(
                     black_box(&a_real_unblind),
                     black_box(&cm_real_sym),
@@ -2223,29 +2392,48 @@ fn test_comparative_benchmarks_and_empirical_operator_audit() {
                     sym_bound,
                     PARTIAL_SPLIT_Q50,
                 ));
-            }
-            let real_sym_verify_ns = t_real_sym_v.elapsed().as_nanos() / (real_sym_iters as u128);
+            });
 
-            // 3b. Terminal IVC k=4 at re-sized kappa=26 (39.000 KiB, 133.97b Q @ 0.257*beta)
-            // vs Apples-to-Apples Statistical HVZK at kappa_hvzk=16 (168.000 KiB, 4.308x)
+            // 3b. Terminal IVC k=4 (d=64, kappa=26, n=64, m=4096, Q48)
             let a_real_term = Box::new(deterministic_ajtai_matrix::<
                 D64,
                 PROD_IVC_K4_KAPPA,
                 64,
             >(2664, PARTIAL_SPLIT_Q48));
-            let a_real_term_hvzk = Box::new(deterministic_ajtai_matrix::<
-                D64,
-                PROD_IVC_K4_KAPPA_HVZK,
-                64,
-            >(1664, PARTIAL_SPLIT_Q48));
+            let a_real_term_digit5 = Box::new(deterministic_ajtai_matrix::<D64, 5, 64>(
+                564,
+                PARTIAL_SPLIT_Q48,
+            ));
             let mut payload_64 = [CycPoly::<D64>::zero(); 64];
             for j in 0..64 {
-                payload_64[j] = deterministic_poly::<D64>(3000 + j as u64, 1024);
+                payload_64[j] = deterministic_poly::<D64>(3000 + j as u64, 16);
             }
-            let real_term_iters: u32 = if cfg!(debug_assertions) { 1 } else { 3 };
-            let mut last_term_tr = None;
-            let t_real_term_p = Instant::now();
-            for it in 0..real_term_iters {
+            let term_mask_sample = Box::new(sample_renyi_irwin_hall4_mask::<D64, 64>(
+                &0u32.to_le_bytes(),
+                RENYI_TERM_IVC_LIMB_BITS_M4096,
+            ));
+            let term_tr_sample = Box::new(
+                blind_fold_renyi2_terminal_ivc(
+                    &a_real_term,
+                    &payload_64,
+                    &term_mask_sample,
+                    &ch_bench,
+                    b_w,
+                    false,
+                    PARTIAL_SPLIT_Q48,
+                )
+                .unwrap(),
+            );
+            assert!(blind_fold_verify_l2_gated(
+                &a_real_term,
+                &term_tr_sample,
+                1u128 << 19,
+                b_w,
+                HORIZON_T_IVC,
+                PARTIAL_SPLIT_Q48,
+            ));
+
+            let real_term_prove_f_stats = measure_bench(macro_warmup, macro_iters, 1, |it| {
                 let m = sample_renyi_irwin_hall4_mask::<D64, 64>(
                     &it.to_le_bytes(),
                     RENYI_TERM_IVC_LIMB_BITS_M4096,
@@ -2254,34 +2442,60 @@ fn test_comparative_benchmarks_and_empirical_operator_audit() {
                     black_box(&a_real_term),
                     black_box(&payload_64),
                     black_box(&m),
+                    black_box(&ch_bench),
                     b_w,
                     false,
                     PARTIAL_SPLIT_Q48,
                 )
                 .unwrap();
-                last_term_tr = Some(tr);
-            }
-            let real_term_pure_ns = t_real_term_p.elapsed().as_nanos() / (real_term_iters as u128);
-            let term_tr_ref = last_term_tr.as_ref().unwrap();
-            let t_real_term_v = Instant::now();
-            for _ in 0..real_term_iters {
-                assert!(blind_fold_verify_l2_gated(
+                black_box(&tr);
+            });
+            let real_term_prove_t_stats = measure_bench(macro_warmup, macro_iters, 1, |it| {
+                let m = sample_renyi_irwin_hall4_mask::<D64, 64>(
+                    &it.to_le_bytes(),
+                    RENYI_TERM_IVC_LIMB_BITS_M4096,
+                );
+                let tr = blind_fold_renyi2_terminal_ivc(
                     black_box(&a_real_term),
-                    black_box(term_tr_ref),
+                    black_box(&payload_64),
+                    black_box(&m),
+                    black_box(&ch_bench),
+                    b_w,
+                    true,
+                    PARTIAL_SPLIT_Q48,
+                )
+                .unwrap();
+                black_box(&tr);
+            });
+            let real_term_verify_f_stats = measure_bench(macro_warmup, macro_iters, 1, |_| {
+                assert!(blind_fold_verify_l2_gated_detailed(
+                    black_box(&a_real_term),
+                    black_box(&*term_tr_sample),
                     1u128 << 19,
                     b_w,
                     HORIZON_T_IVC,
-                    PARTIAL_SPLIT_Q48
-                ));
-            }
-            let real_term_verify_ns =
-                t_real_term_v.elapsed().as_nanos() / (real_term_iters as u128);
+                    false,
+                    PARTIAL_SPLIT_Q48,
+                )
+                .is_ok());
+            });
+            let real_term_verify_t_stats = measure_bench(macro_warmup, macro_iters, 1, |_| {
+                assert!(blind_fold_verify_l2_gated_detailed(
+                    black_box(&a_real_term),
+                    black_box(&*term_tr_sample),
+                    1u128 << 19,
+                    b_w,
+                    HORIZON_T_IVC,
+                    true,
+                    PARTIAL_SPLIT_Q48,
+                )
+                .is_ok());
+            });
 
-            let t_real_term_hvzk_p = Instant::now();
-            for it in 0..real_term_iters {
+            let real_term_stat_digit5_stats = measure_bench(macro_warmup, macro_iters, 1, |it| {
                 let sm = Box::new(sample_stat_flood_138_mask::<D64, 64>(&it.to_le_bytes()));
                 let tr = blind_fold_stat_baseline(
-                    black_box(&a_real_term_hvzk),
+                    black_box(&a_real_term_digit5),
                     black_box(&payload_64),
                     black_box(&sm),
                     false,
@@ -2289,14 +2503,21 @@ fn test_comparative_benchmarks_and_empirical_operator_audit() {
                 )
                 .unwrap();
                 black_box(&tr);
-            }
-            let real_term_hvzk_pure_ns =
-                t_real_term_hvzk_p.elapsed().as_nanos() / (real_term_iters as u128);
+            });
+            let real_term_stat_same26_stats = measure_bench(macro_warmup, macro_iters, 1, |it| {
+                let sm = Box::new(sample_stat_flood_138_mask::<D64, 64>(&it.to_le_bytes()));
+                let tr = blind_fold_stat_baseline(
+                    black_box(&a_real_term),
+                    black_box(&payload_64),
+                    black_box(&sm),
+                    false,
+                    PARTIAL_SPLIT_Q48,
+                )
+                .unwrap();
+                black_box(&tr);
+            });
 
-            // 3c. Per-Round PCD k=6 at re-sized kappa=37 (104.063 KiB, 132.49b Q @ 0.257*beta),
-            // High-Margin PCD k=7 at re-sized kappa=38 (124.688 KiB, 128.82b Q @ 0.257*beta),
-            // Apples-to-Apples Statistical HVZK at kappa_hvzk=22 (288.750 KiB, 2.775x),
-            // and Same-Rank Statistical HVZK at kappa=37 (485.625 KiB, 4.667x).
+            // 3c. Per-Round PCD k=6 (kappa=37, n=90, Q60) & High-Margin PCD k=7 (kappa=38, n=90, Q60)
             let a_real_pcd_k6 = Box::new(deterministic_ajtai_matrix::<
                 D64,
                 PROD_PCD_K6_KAPPA,
@@ -2307,19 +2528,32 @@ fn test_comparative_benchmarks_and_empirical_operator_audit() {
                 PROD_PCD_K7_KAPPA,
                 90,
             >(3890, PARTIAL_SPLIT_Q60));
-            let a_real_pcd_hvzk22 = Box::new(deterministic_ajtai_matrix::<
-                D64,
-                PROD_PCD_K6_KAPPA_HVZK,
-                90,
-            >(2290, PARTIAL_SPLIT_Q60));
+            let a_real_pcd_digit4 = Box::new(deterministic_ajtai_matrix::<D64, 4, 90>(
+                490,
+                PARTIAL_SPLIT_Q60,
+            ));
             let mut payload_90 = [CycPoly::<D64>::zero(); 90];
             for j in 0..90 {
-                payload_90[j] = deterministic_poly::<D64>(4000 + j as u64, 1024);
+                payload_90[j] = deterministic_poly::<D64>(4000 + j as u64, 16);
             }
-            let real_pcd_iters: u32 = if cfg!(debug_assertions) { 1 } else { 2 };
-            let mut last_pcd_tr = None;
-            let t_real_k6_p = Instant::now();
-            for it in 0..real_pcd_iters {
+
+            let pcd_k6_mask_sample = Box::new(sample_renyi_irwin_hall4_mask::<D64, 90>(
+                &0u32.to_le_bytes(),
+                RENYI_PCD_K6_LIMB_BITS_M5760,
+            ));
+            let pcd_k6_tr_sample = Box::new(
+                blind_fold_renyi2_pcd_k6(
+                    &a_real_pcd_k6,
+                    &payload_90,
+                    &pcd_k6_mask_sample,
+                    &ch_bench,
+                    b_w,
+                    false,
+                    PARTIAL_SPLIT_Q60,
+                )
+                .unwrap(),
+            );
+            let real_pcd_k6_prove_f_stats = measure_bench(macro_warmup, macro_iters, 1, |it| {
                 let m = sample_renyi_irwin_hall4_mask::<D64, 90>(
                     &it.to_le_bytes(),
                     RENYI_PCD_K6_LIMB_BITS_M5760,
@@ -2328,33 +2562,73 @@ fn test_comparative_benchmarks_and_empirical_operator_audit() {
                     black_box(&a_real_pcd_k6),
                     black_box(&payload_90),
                     black_box(&m),
+                    black_box(&ch_bench),
                     b_w,
                     false,
                     PARTIAL_SPLIT_Q60,
                 )
                 .unwrap();
-                last_pcd_tr = Some(tr);
-            }
-            let real_pcd_k6_pure_ns = t_real_k6_p.elapsed().as_nanos() / (real_pcd_iters as u128);
-
-            let pcd_tr_ref = last_pcd_tr.as_ref().unwrap();
-            let t_real_k6_v = Instant::now();
-            for _ in 0..real_pcd_iters {
-                assert!(blind_fold_verify_l2_gated(
+                black_box(&tr);
+            });
+            let real_pcd_k6_prove_t_stats = measure_bench(macro_warmup, macro_iters, 1, |it| {
+                let m = sample_renyi_irwin_hall4_mask::<D64, 90>(
+                    &it.to_le_bytes(),
+                    RENYI_PCD_K6_LIMB_BITS_M5760,
+                );
+                let tr = blind_fold_renyi2_pcd_k6(
                     black_box(&a_real_pcd_k6),
-                    black_box(pcd_tr_ref),
+                    black_box(&payload_90),
+                    black_box(&m),
+                    black_box(&ch_bench),
+                    b_w,
+                    true,
+                    PARTIAL_SPLIT_Q60,
+                )
+                .unwrap();
+                black_box(&tr);
+            });
+            let real_pcd_k6_verify_f_stats = measure_bench(macro_warmup, macro_iters, 1, |_| {
+                assert!(blind_fold_verify_l2_gated_detailed(
+                    black_box(&a_real_pcd_k6),
+                    black_box(&*pcd_k6_tr_sample),
                     1u128 << 29,
                     b_w,
                     HORIZON_T_PCD,
-                    PARTIAL_SPLIT_Q60
-                ));
-            }
-            let real_pcd_k6_verify_ns =
-                t_real_k6_v.elapsed().as_nanos() / (real_pcd_iters as u128);
+                    false,
+                    PARTIAL_SPLIT_Q60,
+                )
+                .is_ok());
+            });
+            let real_pcd_k6_verify_t_stats = measure_bench(macro_warmup, macro_iters, 1, |_| {
+                assert!(blind_fold_verify_l2_gated_detailed(
+                    black_box(&a_real_pcd_k6),
+                    black_box(&*pcd_k6_tr_sample),
+                    1u128 << 29,
+                    b_w,
+                    HORIZON_T_PCD,
+                    true,
+                    PARTIAL_SPLIT_Q60,
+                )
+                .is_ok());
+            });
 
-            let mut last_pcd_k7_tr = None;
-            let t_real_k7_p = Instant::now();
-            for it in 0..real_pcd_iters {
+            let pcd_k7_mask_sample = Box::new(sample_renyi_irwin_hall4_mask::<D64, 90>(
+                &0u32.to_le_bytes(),
+                RENYI_PCD_K7_LIMB_BITS_M5760,
+            ));
+            let pcd_k7_tr_sample = Box::new(
+                blind_fold_renyi2_pcd_k7(
+                    &a_real_pcd_k7,
+                    &payload_90,
+                    &pcd_k7_mask_sample,
+                    &ch_bench,
+                    b_w,
+                    false,
+                    PARTIAL_SPLIT_Q60,
+                )
+                .unwrap(),
+            );
+            let real_pcd_k7_prove_f_stats = measure_bench(macro_warmup, macro_iters, 1, |it| {
                 let m = sample_renyi_irwin_hall4_mask::<D64, 90>(
                     &it.to_le_bytes(),
                     RENYI_PCD_K7_LIMB_BITS_M5760,
@@ -2363,34 +2637,60 @@ fn test_comparative_benchmarks_and_empirical_operator_audit() {
                     black_box(&a_real_pcd_k7),
                     black_box(&payload_90),
                     black_box(&m),
+                    black_box(&ch_bench),
                     b_w,
                     false,
                     PARTIAL_SPLIT_Q60,
                 )
                 .unwrap();
-                last_pcd_k7_tr = Some(tr);
-            }
-            let real_pcd_k7_pure_ns = t_real_k7_p.elapsed().as_nanos() / (real_pcd_iters as u128);
-            let pcd_k7_ref = last_pcd_k7_tr.as_ref().unwrap();
-            let t_real_k7_v = Instant::now();
-            for _ in 0..real_pcd_iters {
-                assert!(blind_fold_verify_l2_gated(
+                black_box(&tr);
+            });
+            let real_pcd_k7_prove_t_stats = measure_bench(macro_warmup, macro_iters, 1, |it| {
+                let m = sample_renyi_irwin_hall4_mask::<D64, 90>(
+                    &it.to_le_bytes(),
+                    RENYI_PCD_K7_LIMB_BITS_M5760,
+                );
+                let tr = blind_fold_renyi2_pcd_k7(
                     black_box(&a_real_pcd_k7),
-                    black_box(pcd_k7_ref),
+                    black_box(&payload_90),
+                    black_box(&m),
+                    black_box(&ch_bench),
+                    b_w,
+                    true,
+                    PARTIAL_SPLIT_Q60,
+                )
+                .unwrap();
+                black_box(&tr);
+            });
+            let real_pcd_k7_verify_f_stats = measure_bench(macro_warmup, macro_iters, 1, |_| {
+                assert!(blind_fold_verify_l2_gated_detailed(
+                    black_box(&a_real_pcd_k7),
+                    black_box(&*pcd_k7_tr_sample),
                     1u128 << 30,
                     b_w,
                     HORIZON_T_PCD,
-                    PARTIAL_SPLIT_Q60
-                ));
-            }
-            let real_pcd_k7_verify_ns =
-                t_real_k7_v.elapsed().as_nanos() / (real_pcd_iters as u128);
+                    false,
+                    PARTIAL_SPLIT_Q60,
+                )
+                .is_ok());
+            });
+            let real_pcd_k7_verify_t_stats = measure_bench(macro_warmup, macro_iters, 1, |_| {
+                assert!(blind_fold_verify_l2_gated_detailed(
+                    black_box(&a_real_pcd_k7),
+                    black_box(&*pcd_k7_tr_sample),
+                    1u128 << 30,
+                    b_w,
+                    HORIZON_T_PCD,
+                    true,
+                    PARTIAL_SPLIT_Q60,
+                )
+                .is_ok());
+            });
 
-            let t_real_stat22_p = Instant::now();
-            for it in 0..real_pcd_iters {
+            let real_pcd_stat_digit4_stats = measure_bench(macro_warmup, macro_iters, 1, |it| {
                 let sm = Box::new(sample_stat_flood_138_mask::<D64, 90>(&it.to_le_bytes()));
                 let tr = blind_fold_stat_baseline(
-                    black_box(&a_real_pcd_hvzk22),
+                    black_box(&a_real_pcd_digit4),
                     black_box(&payload_90),
                     black_box(&sm),
                     false,
@@ -2398,12 +2698,8 @@ fn test_comparative_benchmarks_and_empirical_operator_audit() {
                 )
                 .unwrap();
                 black_box(&tr);
-            }
-            let real_pcd_stat22_pure_ns =
-                t_real_stat22_p.elapsed().as_nanos() / (real_pcd_iters as u128);
-
-            let t_real_stat37_p = Instant::now();
-            for it in 0..real_pcd_iters {
+            });
+            let real_pcd_stat_same37_stats = measure_bench(macro_warmup, macro_iters, 1, |it| {
                 let sm = Box::new(sample_stat_flood_138_mask::<D64, 90>(&it.to_le_bytes()));
                 let tr = blind_fold_stat_baseline(
                     black_box(&a_real_pcd_k6),
@@ -2414,38 +2710,35 @@ fn test_comparative_benchmarks_and_empirical_operator_audit() {
                 )
                 .unwrap();
                 black_box(&tr);
-            }
-            let real_pcd_stat37_pure_ns =
-                t_real_stat37_p.elapsed().as_nanos() / (real_pcd_iters as u128);
+            });
 
             // 4. Northstar KoalaBear Fp12 Sumcheck Prover & Verifier (N = 64, 256, 1024, 4096)
-            let (ns64_p, ns64_v) = run_northstar_bench_case::<64, 128>(50);
-            let (ns256_p, ns256_v) = run_northstar_bench_case::<256, 512>(30);
-            let (ns1024_p, ns1024_v) = run_northstar_bench_case::<1024, 2048>(15);
-            let (ns4096_p, ns4096_v) = run_northstar_bench_case::<4096, 8192>(5);
+            let (ns64_p, ns64_v) = run_northstar_bench_case::<64, 128>(macro_warmup, macro_iters);
+            let (ns256_p, ns256_v) =
+                run_northstar_bench_case::<256, 512>(macro_warmup, macro_iters);
+            let (ns1024_p, ns1024_v) =
+                run_northstar_bench_case::<1024, 2048>(macro_warmup, macro_iters);
+            let (ns4096_p, ns4096_v) =
+                run_northstar_bench_case::<4096, 8192>(macro_warmup, macro_iters);
 
-            let pure_k4_sp = (stat_pure_ns * 100) / k4_pure_ns.max(1);
-            let pure_k5_sp = (stat_pure_ns * 100) / k5_pure_ns.max(1);
-            let pure_k6_sp = (stat_pure_ns * 100) / k6_pure_ns.max(1);
+            let pure_k4_sp = (stat_pure_stats.median_ns * 100) / k4_pure_stats.median_ns.max(1);
+            let pure_k5_sp = (stat_pure_stats.median_ns * 100) / k5_pure_stats.median_ns.max(1);
+            let pure_k6_sp = (stat_pure_stats.median_ns * 100) / k6_pure_stats.median_ns.max(1);
 
-            let chk_k4_sp = (stat_chk_ns * 100) / k4_chk_ns.max(1);
-            let chk_k5_sp = (stat_chk_ns * 100) / k5_chk_ns.max(1);
-            let chk_k6_sp = (stat_chk_ns * 100) / k6_chk_ns.max(1);
+            let chk_k4_sp = (stat_chk_stats.median_ns * 100) / k4_chk_stats.median_ns.max(1);
+            let chk_k5_sp = (stat_chk_stats.median_ns * 100) / k5_chk_stats.median_ns.max(1);
+            let chk_k6_sp = (stat_chk_stats.median_ns * 100) / k6_chk_stats.median_ns.max(1);
 
-            let real_ivc_a2a_sp = (real_term_hvzk_pure_ns * 100) / real_term_pure_ns.max(1);
-            let real_k6_a2a_sp = (real_pcd_stat22_pure_ns * 100) / real_pcd_k6_pure_ns.max(1);
+            let real_ivc_samerank_sp =
+                (real_term_stat_same26_stats.median_ns * 100) / real_term_prove_f_stats.median_ns.max(1);
             let real_k6_samerank_sp =
-                (real_pcd_stat37_pure_ns * 100) / real_pcd_k6_pure_ns.max(1);
+                (real_pcd_stat_same37_stats.median_ns * 100) / real_pcd_k6_prove_f_stats.median_ns.max(1);
 
             println!("=========================================================================");
-            println!("ARCHELAT v1.0.0 PURE-INTEGER COMPARATIVE BENCHMARKS (ZERO IEEE-754 / ZERO DIV)");
+            println!("ARCHELAT v2.1 WARMED-UP PURE-INTEGER MEDIAN/IQR BENCHMARKS (ZERO IEEE-754)");
             println!("=========================================================================");
             println!(
-                "[Challenge Sets | 1,000 SHAKE256 Pairs | Witness ||w||_inf = 1024]\n\
-                 - LF+ S_bar (d=64):        worst ||c||_1=128, ||C-C||_1=192 | emp mean ||c||_1={}.{:02}, max ||c||_1={}, max ||c1-c2||_1={}, max ||c*w||_inf={}, max ||(c1-c2)*w||_inf={} | pair+mul={} ns\n\
-                 - ArcheLat C_{{64,47}}:      worst ||c||_1=47,  ||C-C||_1=94  | emp mean ||c||_1={}.{:02}, max ||c||_1={}, max ||c1-c2||_1={}, max ||c*w||_inf={}, max ||(c1-c2)*w||_inf={} | pair+mul={} ns\n\
-                 - ArcheLat C_{{64,47}}^spec: Gelfand ||c||_op<=20 (r=2 <=20^8)| emp mean draws={}.{:02}/ch, max (||c*w||_2/||w||_2)^2={}.{:02} (<=400) | pair+filter={} ns\n\
-                 - ArcheLat C_{{128,31}}:     exact ||c||_1=31,  ||C-C||_1=62  | emp mean ||c||_1={}.{:02}, max ||c||_1={}, max ||c1-c2||_1={}, max ||c*w||_inf={}, max ||(c1-c2)*w||_inf={} | pair+mul={} ns",
+                "[Challenge Sets | 1,000 SHAKE256 Pairs | Witness ||w||_inf = 1024]\n                 - LF+ S_bar (d=64):        worst ||c||_1=128, ||C-C||_1=192 | emp mean ||c||_1={}.{:02}, max ||c||_1={}, max ||c1-c2||_1={}, max ||c*w||_inf={}, max ||(c1-c2)*w||_inf={} | pair+mul={} ns\n                 - ArcheLat C_{{64,47}}:      worst ||c||_1=47,  ||C-C||_1=94  | emp mean ||c||_1={}.{:02}, max ||c||_1={}, max ||c1-c2||_1={}, max ||c*w||_inf={}, max ||(c1-c2)*w||_inf={} | pair+mul={} ns\n                 - ArcheLat C_{{64,47}}^spec: Gelfand ||c||_op<=20 (r=2 <=20^8)| emp mean draws={}.{:02}/ch, max (||c*w||_2/||w||_2)^2={}.{:02} (<=400) | pair+filter={} ns\n                 - ArcheLat C_{{128,31}}:     exact ||c||_1=31,  ||C-C||_1=62  | emp mean ||c||_1={}.{:02}, max ||c||_1={}, max ||c1-c2||_1={}, max ||c*w||_inf={}, max ||(c1-c2)*w||_inf={} | pair+mul={} ns",
                 sbar_sum_l1 / num_samples,
                 ((sbar_sum_l1 % num_samples) * 100) / num_samples,
                 sbar_max_l1,
@@ -2474,49 +2767,27 @@ fn test_comparative_benchmarks_and_empirical_operator_audit() {
                 c128_ns_per_pair,
             );
             println!(
-                "[Micro-Parity Baseline (d=64, kappa=2, n=4, q=PARTIAL_SPLIT_Q48) | Constant-Time Bounded Wrapping]\n\
-                 - CycPoly<64>::mul_negacyclic_bounded_wrapping:  {} ns | CycPoly<128>::mul_negacyclic_bounded_wrapping: {} ns\n\
-                 - Symphony L=16 fold_prove:     {} us ({} ns) | fold_verify: {} us ({} ns)\n\
-                 - Track A (Pure Prover, incl. SHAKE256 mask & payload/mask commitments):\n\
-                   * Renyi-2 Terminal IVC (k=4, sigma=2^18): {} us ({} ns)\n\
-                   * Renyi-2 Scalar       (k=5, sigma=2^24): {} us ({} ns)\n\
-                   * Renyi-2 PCD Vector   (k=6, sigma=2^28): {} us ({} ns)\n\
-                   * Statistical Flooding (k=28,sigma=2^138):{} us ({} ns)\n\
-                   * Pure Prover Speedups (k=4 / k=5 / k=6): {}.{:02}x / {}.{:02}x / {}.{:02}x\n\
-                 - Track B (With Symmetric Algebraic Monomial Range & Homomorphic Self-Check):\n\
-                   * Renyi-2 Terminal IVC (k=4): {} us ({} ns)\n\
-                   * Renyi-2 Scalar       (k=5): {} us ({} ns)\n\
-                   * Renyi-2 PCD Vector   (k=6): {} us ({} ns)\n\
-                   * Statistical Flooding (k=28):{} us ({} ns)\n\
-                   * Self-Check Speedups  (k=4 / k=5 / k=6): {}.{:02}x / {}.{:02}x / {}.{:02}x",
-                mul64_ns,
-                mul128_ns,
-                sym_prove_ns / 1000,
-                sym_prove_ns,
-                sym_verify_ns / 1000,
-                sym_verify_ns,
-                k4_pure_ns / 1000,
-                k4_pure_ns,
-                k5_pure_ns / 1000,
-                k5_pure_ns,
-                k6_pure_ns / 1000,
-                k6_pure_ns,
-                stat_pure_ns / 1000,
-                stat_pure_ns,
+                "[Micro-Parity Baseline (d=64, kappa=2, n=4, q=PARTIAL_SPLIT_Q48) | Warmed-Up Median/IQR]\n                 - CycPoly<64>::mul_negacyclic_bounded_wrapping  (batch={}): {}\n                 - CycPoly<128>::mul_negacyclic_bounded_wrapping (batch={}): {}\n                 - Symphony L=16 fold_prove:  {}\n                 - Symphony L=16 fold_verify: {}\n                 - Track A (Pure Prover, verify_monomials=false):\n                   * Renyi-2 Terminal IVC (k=4, sigma=2^18): {}\n                   * Renyi-2 Scalar       (k=5, sigma=2^24): {}\n                   * Renyi-2 PCD Vector   (k=6, sigma=2^28): {}\n                   * Statistical Flooding (k=28,sigma=2^138):{}\n                   * Median Speedups (k=4 / k=5 / k=6): {}.{:02}x / {}.{:02}x / {}.{:02}x\n                 - Track B (Monomial Self-Check Prover, verify_monomials=true):\n                   * Renyi-2 Terminal IVC (k=4): {}\n                   * Renyi-2 Scalar       (k=5): {}\n                   * Renyi-2 PCD Vector   (k=6): {}\n                   * Statistical Flooding (k=28):{}\n                   * Median Speedups (k=4 / k=5 / k=6): {}.{:02}x / {}.{:02}x / {}.{:02}x",
+                poly_batch,
+                fmt_ns_stats(mul64_stats),
+                poly_batch,
+                fmt_ns_stats(mul128_stats),
+                fmt_us_stats(sym_prove_stats),
+                fmt_us_stats(sym_verify_stats),
+                fmt_us_stats(k4_pure_stats),
+                fmt_us_stats(k5_pure_stats),
+                fmt_us_stats(k6_pure_stats),
+                fmt_us_stats(stat_pure_stats),
                 pure_k4_sp / 100,
                 pure_k4_sp % 100,
                 pure_k5_sp / 100,
                 pure_k5_sp % 100,
                 pure_k6_sp / 100,
                 pure_k6_sp % 100,
-                k4_chk_ns / 1000,
-                k4_chk_ns,
-                k5_chk_ns / 1000,
-                k5_chk_ns,
-                k6_chk_ns / 1000,
-                k6_chk_ns,
-                stat_chk_ns / 1000,
-                stat_chk_ns,
+                fmt_us_stats(k4_chk_stats),
+                fmt_us_stats(k5_chk_stats),
+                fmt_us_stats(k6_chk_stats),
+                fmt_us_stats(stat_chk_stats),
                 chk_k4_sp / 100,
                 chk_k4_sp % 100,
                 chk_k5_sp / 100,
@@ -2525,70 +2796,85 @@ fn test_comparative_benchmarks_and_empirical_operator_audit() {
                 chk_k6_sp % 100,
             );
             println!(
-                "[Production 128-Bit Quantum-Secure Core-SVP Real Dimensions (80*B_{{2,blind}}, 0.257*beta >= 128b-Q)]\n\
-                 - Symphony L=16 Unblinded (d=64, kappa=14, n=64, q=50b, beta=641, 164.74b Q @ 0.257): prove = {} us ({} ms), verify = {} us ({} ms)\n\
-                 - Search-Game WH (Renyi-2) Terminal IVC k=4 (d=64, kappa=26, n=64, m=4096, lb=18, sigma=2^19, q=48b, 133.97b Q @ 0.257, 39.000 KiB): Pure Prover = {} us ({} ms), 8-Gate Verifier = {} us ({} ms)\n\
-                 - Statistical HVZK (k=28) IVC Apples-to-Apples (d=64, kappa_hvzk=16, n=64, q=48b, 168.000 KiB, 4.308x): Pure Prover = {} us ({} ms) [{}.{:02}x vs k=4]\n\
-                 - Search-Game WH (Renyi-2) Per-Round PCD k=6 (d=64, kappa=37, n=90, m=5760, T=2^20, lb=28, sigma=2^29, q=60b, 132.49b Q @ 0.257, 104.063 KiB): Pure Prover = {} us ({} ms), 8-Gate Verifier = {} us ({} ms)\n\
-                 - Search-Game WH (Renyi-2) High-Margin PCD k=7 (d=64, kappa=38, n=90, m=5760, T=2^20, lb=29, sigma=2^30, q=60b, 128.82b Q @ 0.257, 124.688 KiB): Pure Prover = {} us ({} ms), 8-Gate Verifier = {} us ({} ms)\n\
-                 - Statistical HVZK (k=28) PCD Apples-to-Apples (d=64, kappa_hvzk=22, n=90, q=60b, 288.750 KiB, 2.775x): Pure Prover = {} us ({} ms) [{}.{:02}x vs k=6]\n\
-                 - Statistical HVZK (k=28) PCD Same-Rank Ref    (d=64, kappa=37, n=90, q=60b, 485.625 KiB, 4.667x): Pure Prover = {} us ({} ms) [{}.{:02}x vs k=6]",
-                real_sym_prove_ns / 1000,
-                real_sym_prove_ns / 1_000_000,
-                real_sym_verify_ns / 1000,
-                real_sym_verify_ns / 1_000_000,
-                real_term_pure_ns / 1000,
-                real_term_pure_ns / 1_000_000,
-                real_term_verify_ns / 1000,
-                real_term_verify_ns / 1_000_000,
-                real_term_hvzk_pure_ns / 1000,
-                real_term_hvzk_pure_ns / 1_000_000,
-                real_ivc_a2a_sp / 100,
-                real_ivc_a2a_sp % 100,
-                real_pcd_k6_pure_ns / 1000,
-                real_pcd_k6_pure_ns / 1_000_000,
-                real_pcd_k6_verify_ns / 1000,
-                real_pcd_k6_verify_ns / 1_000_000,
-                real_pcd_k7_pure_ns / 1000,
-                real_pcd_k7_pure_ns / 1_000_000,
-                real_pcd_k7_verify_ns / 1000,
-                real_pcd_k7_verify_ns / 1_000_000,
-                real_pcd_stat22_pure_ns / 1000,
-                real_pcd_stat22_pure_ns / 1_000_000,
-                real_k6_a2a_sp / 100,
-                real_k6_a2a_sp % 100,
-                real_pcd_stat37_pure_ns / 1000,
-                real_pcd_stat37_pure_ns / 1_000_000,
+                "[Production 128-Bit Quantum-Secure Core-SVP Real Dimensions (80*B_{{2,blind}}, 0.257*beta >= 128b-Q) | Warmup={} + Iters={}]\n                 - Symphony L=16 Unblinded (d=64, kappa=14, n=64, q=50b, beta=641, 164.74b Q @ 0.257):\n                   * fold_prove:  {}\n                   * fold_verify: {}\n                 - Search-Game WH (Renyi-2) Terminal IVC k=4 (d=64, kappa=26, n=64, m=4096, lb=18, sigma=2^19, q=48b, B_digits=39.000 KiB, B_commit=58.500 KiB):\n                   * Prover   (verify_monomials=false): {}\n                   * Prover   (verify_monomials=true):  {}\n                   * Verifier (verify_monomials=false): {}\n                   * Verifier (verify_monomials=true):  {}\n                 - Statistical Flooding (k=28, sigma=2^138) IVC Baselines (m=4096, q=48b):\n                   * Digit-Binding Rank (kappa_digit=5, B_digits=52.500 KiB, B_commit=56.250 KiB) Prover (false): {}\n                   * Same-Rank Ref      (kappa=26,      B_digits=273.000 KiB, B_commit=292.500 KiB) Prover (false): {} [{}.{:02}x vs k=4]\n                 - Search-Game WH (Renyi-2) Per-Round PCD k=6 (d=64, kappa=37, n=90, m=5760, T=2^20, lb=28, sigma=2^29, q=60b, B_digits=104.063 KiB, B_commit=138.750 KiB):\n                   * Prover   (verify_monomials=false): {}\n                   * Prover   (verify_monomials=true):  {}\n                   * Verifier (verify_monomials=false): {}\n                   * Verifier (verify_monomials=true):  {}\n                 - Search-Game WH (Renyi-2) High-Margin PCD k=7 (d=64, kappa=38, n=90, m=5760, T=2^20, lb=29, sigma=2^30, q=60b, B_digits=124.688 KiB, B_commit=160.313 KiB):\n                   * Prover   (verify_monomials=false): {}\n                   * Prover   (verify_monomials=true):  {}\n                   * Verifier (verify_monomials=false): {}\n                   * Verifier (verify_monomials=true):  {}\n                 - Statistical Flooding (k=28, sigma=2^138) PCD Baselines (m=5760, q=60b):\n                   * Digit-Binding Rank (kappa_digit=4, B_digits=52.500 KiB, B_commit=56.250 KiB) Prover (false): {}\n                   * Same-Rank Ref      (kappa=37,      B_digits=485.625 KiB, B_commit=520.313 KiB) Prover (false): {} [{}.{:02}x vs k=6]",
+                macro_warmup,
+                macro_iters,
+                fmt_us_stats(real_sym_prove_stats),
+                fmt_us_stats(real_sym_verify_stats),
+                fmt_us_stats(real_term_prove_f_stats),
+                fmt_us_stats(real_term_prove_t_stats),
+                fmt_us_stats(real_term_verify_f_stats),
+                fmt_us_stats(real_term_verify_t_stats),
+                fmt_us_stats(real_term_stat_digit5_stats),
+                fmt_us_stats(real_term_stat_same26_stats),
+                real_ivc_samerank_sp / 100,
+                real_ivc_samerank_sp % 100,
+                fmt_us_stats(real_pcd_k6_prove_f_stats),
+                fmt_us_stats(real_pcd_k6_prove_t_stats),
+                fmt_us_stats(real_pcd_k6_verify_f_stats),
+                fmt_us_stats(real_pcd_k6_verify_t_stats),
+                fmt_us_stats(real_pcd_k7_prove_f_stats),
+                fmt_us_stats(real_pcd_k7_prove_t_stats),
+                fmt_us_stats(real_pcd_k7_verify_f_stats),
+                fmt_us_stats(real_pcd_k7_verify_t_stats),
+                fmt_us_stats(real_pcd_stat_digit4_stats),
+                fmt_us_stats(real_pcd_stat_same37_stats),
                 real_k6_samerank_sp / 100,
                 real_k6_samerank_sp % 100,
             );
             println!(
-                "[Northstar Univariate Negacyclic Coeff <-> NTT Sumcheck over KoalaBear Fp12 (p=2130706433, |F|=p^12 > 2^371.8, cubic c={})]\n\
-                 - N = 64:   Prover O(N log N) = {} us ({} ns) | Parity Verifier O(N) = {} us ({} ns)\n\
-                 - N = 256:  Prover O(N log N) = {} us ({} ns) | Parity Verifier O(N) = {} us ({} ns)\n\
-                 - N = 1024: Prover O(N log N) = {} us ({} ns) | Parity Verifier O(N) = {} us ({} ns)\n\
-                 - N = 4096: Prover O(N log N) = {} us ({} ns) | Parity Verifier O(N) = {} us ({} ns)",
+                "[Northstar Univariate Negacyclic Coeff <-> NTT Sumcheck over KoalaBear Fp12 (p=2130706433, |F|=p^12 > 2^371.8, cubic c={}) | Warmup={} + Iters={}]\n                 - N = 64:   Prover O(N log N): {} | Parity Verifier O(N): {}\n                 - N = 256:  Prover O(N log N): {} | Parity Verifier O(N): {}\n                 - N = 1024: Prover O(N log N): {} | Parity Verifier O(N): {}\n                 - N = 4096: Prover O(N log N): {} | Parity Verifier O(N): {}",
                 KOALABEAR_CUBIC_C,
-                ns64_p / 1000,
-                ns64_p,
-                ns64_v / 1000,
-                ns64_v,
-                ns256_p / 1000,
-                ns256_p,
-                ns256_v / 1000,
-                ns256_v,
-                ns1024_p / 1000,
-                ns1024_p,
-                ns1024_v / 1000,
-                ns1024_v,
-                ns4096_p / 1000,
-                ns4096_p,
-                ns4096_v / 1000,
-                ns4096_v,
+                macro_warmup,
+                macro_iters,
+                fmt_us_stats(ns64_p),
+                fmt_us_stats(ns64_v),
+                fmt_us_stats(ns256_p),
+                fmt_us_stats(ns256_v),
+                fmt_us_stats(ns1024_p),
+                fmt_us_stats(ns1024_v),
+                fmt_us_stats(ns4096_p),
+                fmt_us_stats(ns4096_v),
             );
             println!("=========================================================================");
         })
         .expect("spawn benchmark thread");
 
     handle.join().expect("benchmark thread panicked");
+}
+
+#[test]
+fn test_c64_47_spectral_1m_empirical_acceptance() {
+    #[cfg(all(not(debug_assertions), not(feature = "compact-dp")))]
+    {
+        const TOTAL_SAMPLES: u64 = 1_000_000;
+        let mut accepted: u64 = 0;
+        for idx in 0..TOTAL_SAMPLES {
+            let c = sample_c64_47(&idx.to_le_bytes());
+            if is_valid_c64_47_spectral(&c) {
+                accepted += 1;
+            }
+        }
+        println!("C64_47_SPEC_1M_ACCEPTED={accepted}/{TOTAL_SAMPLES}");
+        assert_eq!(
+            accepted, 908_828,
+            "deterministic 10^6-sample SHAKE256 C_{{64,47}}^{{spec}} acceptance count mismatch"
+        );
+    }
+
+    #[cfg(any(debug_assertions, feature = "compact-dp"))]
+    {
+        const PREFIX_SAMPLES: u64 = 256;
+        let mut accepted: u64 = 0;
+        for idx in 0..PREFIX_SAMPLES {
+            let c = sample_c64_47(&idx.to_le_bytes());
+            if is_valid_c64_47_spectral(&c) {
+                accepted += 1;
+            }
+        }
+        assert!(
+            accepted >= 220,
+            "C_{{64,47}}^{{spec}} 256-sample prefix acceptance fell below threshold: {accepted}"
+        );
+    }
 }

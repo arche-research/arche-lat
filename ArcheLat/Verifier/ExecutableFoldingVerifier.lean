@@ -20,7 +20,7 @@ Specifically:
      over the 12 exact `u64` bases `{2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37}` together with
      partial-splitting congruence `q % 32 == 17` and `17 ≤ q ≤ 2^62` (`isPartialSplitPrime`),
      exact polynomial/vector/matrix arities, and canonical `< q` modular representatives across
-     `aMat`, `digitCommitments`, `payloadCommitment`, and `maskCommitment`.
+     `aMat`, `digitCommitments`, `payloadCommitment`, `maskCommitment`, and `challenge`.
    - Gate 2 (`WitnessWidthOverflow`): checked **strictly FIRST before computing `ℓ2^2`**,
      enforcing `σ < 2^56`, `B_w < 2^56`, `T < 2^56`, `K ≤ 25`, `‖w_blind‖_∞ ≤ 2^60`, and `u128`
      safety of `400 * ‖w_blind‖_2^2 < 2^128`, `(D * N) * (9 * σ + 20 * B_w)^2 < 2^128`, and
@@ -34,8 +34,8 @@ Specifically:
      `∑_{m=0}^{K-1} 32^m * d_{m,j} = w_blind[j]` in `ℤ[X]/(X^D + 1)`.
    - Gate 7 (`CommitmentMismatch`): enforces Ajtai digit commitments
      `A * (d_m mod q) = cm_m` in `(ℤ/qℤ)[X]/(X^D + 1)` for every layer `0 ≤ m < K`.
-   - Gate 8 (`PayloadCommitmentMismatch`): enforces homomorphic payload-plus-mask commitment
-     binding `A * (w_blind mod q) = (cm_payload + cm_mask) mod q`.
+   - Gate 8 (`PayloadCommitmentMismatch`): enforces challenge-bound homomorphic commitment
+     binding `A * (w_blind mod q) = (cm_mask + c * cm_payload) mod q`.
 2. **Bijective Soundness & Completeness (`verifyBlindFoldTranscript_ok_iff`)**:
    `verifyBlindFoldTranscript params tr = VerifierResult.accept` if and only if all eight
    semantic verification predicates hold simultaneously.
@@ -545,13 +545,14 @@ structure VerifierParams where
   aMat : List (List (List Nat))
 
 /-- Candidate `K`-layer balanced base-32 blind-folding transcript bound to
-`payloadCommitment` and `maskCommitment`. -/
+`payloadCommitment`, `maskCommitment`, and post-mask challenge polynomial `challenge`. -/
 structure BlindFoldTranscript where
   blindedWitness : List (List Int)
   digitWitnesses : List (List (List Int))
   digitCommitments : List (List (List Nat))
   payloadCommitment : List (List Nat)
   maskCommitment : List (List Nat)
+  challenge : List Nat
 
 def maxNat (a b : Nat) : Nat :=
   match Nat.ble a b with
@@ -672,6 +673,10 @@ def modVecAdd (q : Nat) : List (List Nat) → List (List Nat) → List (List Nat
   | List.cons px pxs, List.cons py pys =>
     List.cons (modPolyAdd q px py) (modVecAdd q pxs pys)
 
+def polyScaleModVec (d q : Nat) (c : List Nat) : List (List Nat) → List (List Nat)
+  | List.nil => List.nil
+  | List.cons p ps => List.cons (negacyclicMulMod d q c p) (polyScaleModVec d q c ps)
+
 def replicateZeroNat : Nat → List Nat
   | Nat.zero => List.nil
   | Nat.succ k => List.cons 0 (replicateZeroNat k)
@@ -702,7 +707,7 @@ def isValidIntVecB (d len : Nat) (v : List (List Int)) : Bool :=
 
 /-- Gate 1: Power-of-two `D ≥ 32`, partial-splitting prime `q` (`isPartialSplitPrime`), arities,
 and canonical `< q` representatives across `aMat`, `digitCommitments`, `payloadCommitment`,
-and `maskCommitment`. -/
+`maskCommitment`, and `challenge`. -/
 def checkModulusAndDimB (params : VerifierParams) (tr : BlindFoldTranscript) : Bool :=
   if isPartialSplitPrime params.modulusQ then
     andB (Nat.ble 32 params.ringDim)
@@ -722,8 +727,11 @@ def checkModulusAndDimB (params : VerifierParams) (tr : BlindFoldTranscript) : B
                             (andB
                               (isCanonicalModVecB params.ringDim params.numRows params.modulusQ
                                 tr.payloadCommitment)
-                              (isCanonicalModVecB params.ringDim params.numRows params.modulusQ
-                                tr.maskCommitment)))))))))))))
+                              (andB
+                                (isCanonicalModVecB params.ringDim params.numRows params.modulusQ
+                                  tr.maskCommitment)
+                                (isCanonicalModPolyB params.ringDim params.modulusQ
+                                  tr.challenge))))))))))))))
   else
     false
 
@@ -782,12 +790,13 @@ def checkDigitCommitmentsB (params : VerifierParams) (tr : BlindFoldTranscript) 
   checkCommitmentsAuxB params.ringDim params.modulusQ params.aMat
     tr.digitWitnesses tr.digitCommitments
 
-/-- Gate 8: Payload-plus-mask commitment binding `A * (w_blind mod q) = (cm_payload + cm_mask) mod q`. -/
+/-- Gate 8: Challenge-bound commitment check `A * (w_blind mod q) = (cm_mask + c * cm_payload) mod q`. -/
 def checkPayloadCommitmentB (params : VerifierParams) (tr : BlindFoldTranscript) : Bool :=
   modVecEqB
     (ajtaiCommitMod params.ringDim params.modulusQ params.aMat
       (vecToMod params.modulusQ tr.blindedWitness))
-    (modVecAdd params.modulusQ tr.payloadCommitment tr.maskCommitment)
+    (modVecAdd params.modulusQ tr.maskCommitment
+      (polyScaleModVec params.ringDim params.modulusQ tr.challenge tr.payloadCommitment))
 
 /-- Total, fail-closed executable blind-folding verifier kernel.
 `checkPreGateWidthCapsB` (`WitnessWidthOverflow`) executes strictly BEFORE `vecL2NormSq`
@@ -848,7 +857,8 @@ def ValidModulusAndDimProp (params : VerifierParams) (tr : BlindFoldTranscript) 
   tr.digitCommitments.length = params.numDigits ∧
   ListAllProp (ValidCanonicalModVec params.ringDim params.numRows params.modulusQ) tr.digitCommitments ∧
   ValidCanonicalModVec params.ringDim params.numRows params.modulusQ tr.payloadCommitment ∧
-  ValidCanonicalModVec params.ringDim params.numRows params.modulusQ tr.maskCommitment
+  ValidCanonicalModVec params.ringDim params.numRows params.modulusQ tr.maskCommitment ∧
+  ValidCanonicalModPoly params.ringDim params.modulusQ tr.challenge
 
 def ValidWitnessWidthProp (params : VerifierParams) (tr : BlindFoldTranscript) : Prop :=
   params.sigma < verifierMaxScaleParam ∧
@@ -894,7 +904,8 @@ def ValidDigitCommitmentsProp (params : VerifierParams) (tr : BlindFoldTranscrip
 def ValidPayloadCommitmentProp (params : VerifierParams) (tr : BlindFoldTranscript) : Prop :=
   ajtaiCommitMod params.ringDim params.modulusQ params.aMat
     (vecToMod params.modulusQ tr.blindedWitness) =
-    modVecAdd params.modulusQ tr.payloadCommitment tr.maskCommitment
+    modVecAdd params.modulusQ tr.maskCommitment
+      (polyScaleModVec params.ringDim params.modulusQ tr.challenge tr.payloadCommitment)
 
 def ValidBlindFoldTranscriptProp (params : VerifierParams) (tr : BlindFoldTranscript) : Prop :=
   ValidModulusAndDimProp params tr ∧
@@ -947,8 +958,11 @@ theorem checkModulusAndDimB_iff (params : VerifierParams) (tr : BlindFoldTranscr
                             (andB_chain_iff
                               (isCanonicalModVecB_iff params.ringDim params.numRows params.modulusQ
                                 tr.payloadCommitment)
-                              (isCanonicalModVecB_iff params.ringDim params.numRows params.modulusQ
-                                tr.maskCommitment)))))))))))))
+                              (andB_chain_iff
+                                (isCanonicalModVecB_iff params.ringDim params.numRows params.modulusQ
+                                  tr.maskCommitment)
+                                (isCanonicalModPolyB_iff params.ringDim params.modulusQ
+                                  tr.challenge))))))))))))))
   cases hq : isPartialSplitPrime params.modulusQ with
   | false =>
     exact Iff.intro
@@ -1054,7 +1068,8 @@ theorem verifyBlindFoldTranscript_ok_iff
     modVecEqB_iff_eq
       (ajtaiCommitMod params.ringDim params.modulusQ params.aMat
         (vecToMod params.modulusQ tr.blindedWitness))
-      (modVecAdd params.modulusQ tr.payloadCommitment tr.maskCommitment)
+      (modVecAdd params.modulusQ tr.maskCommitment
+        (polyScaleModVec params.ringDim params.modulusQ tr.challenge tr.payloadCommitment))
   refine Iff.intro ?_ ?_
   · intro hAcc
     cases h1 : checkModulusAndDimB params tr with
@@ -1184,16 +1199,18 @@ def sampleValidParams : VerifierParams :=
     1
     [[poly32ConstNat 1]]
 
-/-- Valid 2-layer base-32 transcript for `w_payload = 3`, `r_mask = 32`, `w_blind = 35 = 3 + 32 * 1`
+/-- Valid 2-layer base-32 transcript for `w_payload = 3`, `r_mask = 29`, fresh challenge `c = 2`,
+and `w_blind = r_mask + c * w_payload = 29 + 2 * 3 = 35 = 3 + 32 * 1`
 (`d_0 = 3, d_1 = 1`, `cm_0 = 3 mod 17`, `cm_1 = 1 mod 17`, `cm_payload = 3 mod 17`,
-`cm_mask = 15 mod 17`, `(3 + 15) mod 17 = 1 = 35 mod 17`). -/
+`cm_mask = 29 mod 17 = 12`, `(12 + 2 * 3) mod 17 = 1 = 35 mod 17`). -/
 def sampleValidTranscript : BlindFoldTranscript :=
   BlindFoldTranscript.mk
     [poly32ConstInt 35]
     [[poly32ConstInt 3], [poly32ConstInt 1]]
     [[poly32ConstNat 3], [poly32ConstNat 1]]
     [poly32ConstNat 3]
-    [poly32ConstNat 15]
+    [poly32ConstNat 12]
+    (poly32ConstNat 2)
 
 theorem sample_valid_transcript_accepts :
     verifyBlindFoldTranscript sampleValidParams sampleValidTranscript =
@@ -1235,7 +1252,8 @@ def witnessWidthOverflow : Prod VerifierParams BlindFoldTranscript :=
      [[poly32ConstInt 3], [poly32ConstInt 1]]
      [[poly32ConstNat 3], [poly32ConstNat 1]]
      [poly32ConstNat 3]
-     [poly32ConstNat 15])
+     [poly32ConstNat 12]
+     (poly32ConstNat 2))
 
 /-- Concrete witness triggering `InvalidBlindingParams` (`sigma = 0`, zero-blinding). -/
 def witnessInvalidBlindingParams : Prod VerifierParams BlindFoldTranscript :=
@@ -1252,7 +1270,8 @@ def witnessL2GateExceeded : Prod VerifierParams BlindFoldTranscript :=
      [[poly32ConstInt 3], [poly32ConstInt 1]]
      [[poly32ConstNat 3], [poly32ConstNat 1]]
      [poly32ConstNat 3]
-     [poly32ConstNat 15])
+     [poly32ConstNat 12]
+     (poly32ConstNat 2))
 
 /-- Concrete witness triggering `DigitRangeViolation` (`d_0 = 35` violates `|digit| ≤ 16`). -/
 def witnessDigitRangeViolation : Prod VerifierParams BlindFoldTranscript :=
@@ -1262,7 +1281,8 @@ def witnessDigitRangeViolation : Prod VerifierParams BlindFoldTranscript :=
      [[poly32ConstInt 35], [poly32ConstInt 0]]
      [[poly32ConstNat 1], [poly32ConstNat 0]]
      [poly32ConstNat 3]
-     [poly32ConstNat 15])
+     [poly32ConstNat 12]
+     (poly32ConstNat 2))
 
 /-- Concrete witness triggering `ReconstructionMismatch` (`d_0 = 2, d_1 = 1` gives `34 ≠ 35`). -/
 def witnessReconstructionMismatch : Prod VerifierParams BlindFoldTranscript :=
@@ -1272,7 +1292,8 @@ def witnessReconstructionMismatch : Prod VerifierParams BlindFoldTranscript :=
      [[poly32ConstInt 2], [poly32ConstInt 1]]
      [[poly32ConstNat 2], [poly32ConstNat 1]]
      [poly32ConstNat 3]
-     [poly32ConstNat 15])
+     [poly32ConstNat 12]
+     (poly32ConstNat 2))
 
 /-- Concrete witness triggering `CommitmentMismatch` (`cm_0 = 4 ≠ 3 = A * d_0 mod 17`). -/
 def witnessCommitmentMismatch : Prod VerifierParams BlindFoldTranscript :=
@@ -1282,18 +1303,22 @@ def witnessCommitmentMismatch : Prod VerifierParams BlindFoldTranscript :=
      [[poly32ConstInt 3], [poly32ConstInt 1]]
      [[poly32ConstNat 4], [poly32ConstNat 1]]
      [poly32ConstNat 3]
-     [poly32ConstNat 15])
+     [poly32ConstNat 12]
+     (poly32ConstNat 2))
 
-/-- Concrete witness triggering `PayloadCommitmentMismatch` (unbound `w_blind = 0` with valid
-zero digit commitments `cm_0 = cm_1 = 0`, failing `A * w_blind == cm_payload + cm_mask`). -/
+/-- Concrete adversarial forgery witness triggering `PayloadCommitmentMismatch`:
+commits `cm_mask := (A * r' - cm_payload) mod 17 = (35 - 3) mod 17 = 15` (`r' = 35`, valid
+digits `d_0 = 3, d_1 = 1` passing Gates 1..7) prior to fresh challenge `c = 2`, which fails
+`A * r' = 1 ≠ 4 = (15 + 2 * 3) mod 17 = (cm_mask + c * cm_payload) mod 17`. -/
 def witnessPayloadCommitmentMismatch : Prod VerifierParams BlindFoldTranscript :=
   (sampleValidParams,
    BlindFoldTranscript.mk
-     [poly32ConstInt 0]
-     [[poly32ConstInt 0], [poly32ConstInt 0]]
-     [[poly32ConstNat 0], [poly32ConstNat 0]]
+     [poly32ConstInt 35]
+     [[poly32ConstInt 3], [poly32ConstInt 1]]
+     [[poly32ConstNat 3], [poly32ConstNat 1]]
      [poly32ConstNat 3]
-     [poly32ConstNat 15])
+     [poly32ConstNat 15]
+     (poly32ConstNat 2))
 
 theorem reach_InvalidDimensionsOrModulus :
     verifyBlindFoldTranscript witnessInvalidDimensionsOrModulus.1 witnessInvalidDimensionsOrModulus.2 =

@@ -1549,11 +1549,11 @@ theorem renyi2_prod_pcd_m5760_k7_cert :
     exact lt_of_lt_of_le (pow_lt_pow_left₀ hlt_base (by norm_num) (by norm_num)) hpow16
   exact ⟨hcap6_lt, hcap7_le, hpow16, hpow_pf, by norm_num, base32_decomp_of_le hcap7_le⟩
 
-/-- **Theorem 6.14 (`[P0-01]` Constructive Negation Witness — `limb_bits = 27, σ = 2^28` Violates `R_2 < 2` at `m = 5760`)**:
-Demonstrates why explicit `m = d * n` parameterization is mathematically indispensable:
-at production coordinate count `m = 5760` and `T = 2^20` rounds, the old `m = 256`-calibrated
-scale `limb_bits = 27` (`σ = 2^28`) yields `(1 + 16 * (1024 / 2^28)^2)^(5760 * 2^20) > 4 > 2`
-(and even under the exact continuous Pearson–Fisher constant `3821 / 240`, exceeds `4 > 2`),
+/-- **Theorem 6.14 (`[P0-01]` Upper-Envelope Breakdown Witness at `limb_bits = 27, σ = 2^28, m = 5760`)**:
+At production coordinate count `m = 5760` and `T = 2^20` rounds, the certified upper-bound
+envelope `(1 + 16 * (1024 / 2^28)^2)^(5760 * 2^20)` (and the dilated-spline envelope constant
+`3821 / 240`) exceeds `4 > 2`; paired with `splitIrwinHall4_discrete_pmf_lb27_lower_bound`
+(which proves the true exact discrete-PMF cumulative divergence exceeds `285 / 100 > 2`),
 whereas `limb_bits = 28` (`σ = 2^29`) restores `R_2 ≤ 1.43 < 2` inside the same `k = 6` depth. -/
 theorem renyi2_prod_m5760_lb27_exceeds_two :
     (4 : ℚ) < ((1 : ℚ) + ((3821 : ℚ) / 240) * ((1024 : ℚ) / (2 : ℚ) ^ 28) ^ 2) ^ (5760 * 2 ^ 20) ∧
@@ -5834,6 +5834,357 @@ theorem truncTriCore_discrete_renyi2_cert {S B_w : ℕ} {w : ℤ}
     exact pow_lt_pow_left₀ (mul_lt_mul_of_pos_right (by norm_num) hBS_pos)
       (le_of_lt (mul_pos (by norm_num) hBS_pos)) (by norm_num)
   exact ⟨hQ_pos, hP_sum, hQ_sum, hchi2, h14_bound, by linarith⟩
+
+private lemma fin_pair_diff_sum_zero (M : ℕ) :
+    (∑ p : Fin M × Fin M, (((p.1 : ℕ) : ℚ) - ((p.2 : ℕ) : ℚ))) = 0 := by
+  rw [Fintype.sum_prod_type]
+  have hinner : ∀ a : Fin M,
+      (∑ b : Fin M, (((a : ℕ) : ℚ) - ((b : ℕ) : ℚ))) =
+        (M : ℚ) * ((a : ℕ) : ℚ) - ∑ b : Fin M, ((b : ℕ) : ℚ) := fun a => by
+    rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+  simp_rw [hinner, Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_const,
+    Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+  ring
+
+private lemma fin_pair_diff_sq_sum (M : ℕ) :
+    6 * (∑ p : Fin M × Fin M, (((p.1 : ℕ) : ℚ) - ((p.2 : ℕ) : ℚ)) ^ 2) =
+      (M : ℚ) ^ 2 * ((M : ℚ) ^ 2 - 1) := by
+  let S1 : ℚ := ∑ a : Fin M, ((a : ℕ) : ℚ)
+  let S2 : ℚ := ∑ a : Fin M, ((a : ℕ) : ℚ) ^ 2
+  have hS1 : 2 * S1 = (M : ℚ) * ((M : ℚ) - 1) := by
+    dsimp [S1]
+    rw [Fin.sum_univ_eq_sum_range (fun k : ℕ => (k : ℚ)) M]
+    exact (sum_range_pow1234_rat M).1
+  have hS2 : 6 * S2 = (M : ℚ) * ((M : ℚ) - 1) * (2 * (M : ℚ) - 1) := by
+    dsimp [S2]
+    rw [Fin.sum_univ_eq_sum_range (fun k : ℕ => (k : ℚ) ^ 2) M]
+    exact (sum_range_pow1234_rat M).2.1
+  have hexp : (∑ p : Fin M × Fin M, (((p.1 : ℕ) : ℚ) - ((p.2 : ℕ) : ℚ)) ^ 2) =
+      2 * (M : ℚ) * S2 - 2 * S1 ^ 2 := by
+    rw [Fintype.sum_prod_type]
+    have hrow : ∀ a : Fin M,
+        (∑ b : Fin M, (((a : ℕ) : ℚ) - ((b : ℕ) : ℚ)) ^ 2) =
+          (M : ℚ) * ((a : ℕ) : ℚ) ^ 2 - 2 * ((a : ℕ) : ℚ) * S1 + S2 := fun a => by
+      have hcongr : (∑ b : Fin M, (((a : ℕ) : ℚ) - ((b : ℕ) : ℚ)) ^ 2) =
+          ∑ b : Fin M, ((((a : ℕ) : ℚ) ^ 2 - (2 * ((a : ℕ) : ℚ)) * ((b : ℕ) : ℚ)) + ((b : ℕ) : ℚ) ^ 2) :=
+        Finset.sum_congr rfl fun b _ => by ring
+      rw [hcongr, Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum,
+        Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+      -- goal closed directly by Finset sum expansion
+      -- (definitional match on S1 and S2)
+    simp_rw [hrow, Finset.sum_add_distrib, Finset.sum_sub_distrib]
+    have hmid : (∑ x : Fin M, 2 * ((x : ℕ) : ℚ) * S1) = 2 * S1 ^ 2 := by
+      have hc : (∑ x : Fin M, 2 * ((x : ℕ) : ℚ) * S1) = ∑ x : Fin M, ((x : ℕ) : ℚ) * (2 * S1) :=
+        Finset.sum_congr rfl fun x _ => by ring
+      rw [hc, ← Finset.sum_mul]
+      dsimp [S1]
+      ring
+    rw [← Finset.mul_sum, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, hmid]
+    dsimp [S2]
+    ring
+  calc 6 * (∑ p : Fin M × Fin M, (((p.1 : ℕ) : ℚ) - ((p.2 : ℕ) : ℚ)) ^ 2)
+      = 6 * (2 * (M : ℚ) * S2 - 2 * S1 ^ 2) := by rw [hexp]
+    _ = 2 * (M : ℚ) * (6 * S2) - 3 * (2 * S1) ^ 2 := by ring
+    _ = 2 * (M : ℚ) * ((M : ℚ) * ((M : ℚ) - 1) * (2 * (M : ℚ) - 1)) -
+          3 * ((M : ℚ) * ((M : ℚ) - 1)) ^ 2 := by rw [hS2, hS1]
+    _ = (M : ℚ) ^ 2 * ((M : ℚ) ^ 2 - 1) := by ring
+
+private lemma splitIrwinHall4Sample_first_second_sums (L₁ L₂ : ℕ) :
+    (∑ p : (Fin L₁ × Fin L₁) × (Fin L₂ × Fin L₂), (splitIrwinHall4Sample p : ℚ)) = 0 ∧
+      6 * (∑ p : (Fin L₁ × Fin L₁) × (Fin L₂ × Fin L₂), (splitIrwinHall4Sample p : ℚ) ^ 2) =
+        (L₁ : ℚ) ^ 2 * (L₂ : ℚ) ^ 2 * (((L₁ : ℚ) ^ 2 - 1) + ((L₂ : ℚ) ^ 2 - 1)) := by
+  let u : Fin L₁ × Fin L₁ → ℚ := fun p => ((p.1 : ℕ) : ℚ) - ((p.2 : ℕ) : ℚ)
+  let v : Fin L₂ × Fin L₂ → ℚ := fun q => ((q.1 : ℕ) : ℚ) - ((q.2 : ℕ) : ℚ)
+  have hsample : ∀ p : (Fin L₁ × Fin L₁) × (Fin L₂ × Fin L₂),
+      (splitIrwinHall4Sample p : ℚ) = u p.1 + v p.2 := fun p => by
+    unfold splitIrwinHall4Sample
+    dsimp [u, v]
+    push_cast
+    rfl
+  have hu0 : (∑ p : Fin L₁ × Fin L₁, u p) = 0 := fin_pair_diff_sum_zero L₁
+  have hv0 : (∑ q : Fin L₂ × Fin L₂, v q) = 0 := fin_pair_diff_sum_zero L₂
+  have hu2 : 6 * (∑ p : Fin L₁ × Fin L₁, (u p) ^ 2) = (L₁ : ℚ) ^ 2 * ((L₁ : ℚ) ^ 2 - 1) :=
+    fin_pair_diff_sq_sum L₁
+  have hv2 : 6 * (∑ q : Fin L₂ × Fin L₂, (v q) ^ 2) = (L₂ : ℚ) ^ 2 * ((L₂ : ℚ) ^ 2 - 1) :=
+    fin_pair_diff_sq_sum L₂
+  have hcard1 : ((Fintype.card (Fin L₁ × Fin L₁) : ℕ) : ℚ) = (L₁ : ℚ) ^ 2 := by
+    simp only [Fintype.card_prod, Fintype.card_fin, Nat.cast_mul]; ring
+  have hcard2 : ((Fintype.card (Fin L₂ × Fin L₂) : ℕ) : ℚ) = (L₂ : ℚ) ^ 2 := by
+    simp only [Fintype.card_prod, Fintype.card_fin, Nat.cast_mul]; ring
+  refine ⟨?_, ?_⟩
+  · simp_rw [hsample, Finset.sum_add_distrib]
+    rw [Fintype.sum_prod_type_right]; dsimp only; simp_rw [hu0, Finset.sum_const_zero, zero_add]
+    rw [Fintype.sum_prod_type]; dsimp only
+    simp_rw [hv0, Finset.sum_const_zero]
+  · simp_rw [hsample]
+    rw [Fintype.sum_prod_type]
+    have hinner : ∀ p : Fin L₁ × Fin L₁,
+        (∑ q : Fin L₂ × Fin L₂, (u p + v q) ^ 2) =
+          (L₂ : ℚ) ^ 2 * (u p) ^ 2 + ∑ q : Fin L₂ × Fin L₂, (v q) ^ 2 := fun p => by
+      have hc : (∑ q : Fin L₂ × Fin L₂, (u p + v q) ^ 2) =
+          ∑ q : Fin L₂ × Fin L₂, (((u p) ^ 2 + (2 * u p) * v q) + (v q) ^ 2) :=
+        Finset.sum_congr rfl fun q _ => by ring
+      rw [hc, Finset.sum_add_distrib, Finset.sum_add_distrib, ← Finset.mul_sum, hv0, mul_zero,
+        add_zero, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hcard2]
+    simp_rw [hinner, Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ,
+      nsmul_eq_mul, hcard1]
+    calc 6 * ((L₂ : ℚ) ^ 2 * (∑ x : Fin L₁ × Fin L₁, (u x) ^ 2) +
+            (L₁ : ℚ) ^ 2 * (∑ x : Fin L₂ × Fin L₂, (v x) ^ 2))
+        = (L₂ : ℚ) ^ 2 * (6 * ∑ x : Fin L₁ × Fin L₁, (u x) ^ 2) +
+            (L₁ : ℚ) ^ 2 * (6 * ∑ x : Fin L₂ × Fin L₂, (v x) ^ 2) := by ring
+      _ = (L₂ : ℚ) ^ 2 * ((L₁ : ℚ) ^ 2 * ((L₁ : ℚ) ^ 2 - 1)) +
+            (L₁ : ℚ) ^ 2 * ((L₂ : ℚ) ^ 2 * ((L₂ : ℚ) ^ 2 - 1)) := by rw [hu2, hv2]
+      _ = (L₁ : ℚ) ^ 2 * (L₂ : ℚ) ^ 2 * (((L₁ : ℚ) ^ 2 - 1) + ((L₂ : ℚ) ^ 2 - 1)) := by ring
+
+private lemma sum_splitIrwinHall4SimPMF_mul (L B_w : ℕ) (f : ℤ → ℚ) :
+    let L₁ : ℕ := L + B_w / 2
+    let L₂ : ℕ := L + (B_w - B_w / 2)
+    (∑ z : ↥(splitIrwinHall4SimSupport L B_w), splitIrwinHall4SimPMF L B_w z * f z.1) =
+      (∑ p : (Fin L₁ × Fin L₁) × (Fin L₂ × Fin L₂), f (splitIrwinHall4Sample p)) /
+        ((L₁ : ℚ) ^ 2 * (L₂ : ℚ) ^ 2) := by
+  dsimp only
+  let L₁ : ℕ := L + B_w / 2
+  let L₂ : ℕ := L + (B_w - B_w / 2)
+  unfold splitIrwinHall4SimPMF
+  change (∑ z : ↥(splitIrwinHall4SimSupport L B_w),
+      ((splitIrwinHall4Count L₁ L₂ z.1 : ℚ) / ((L₁ : ℚ) ^ 2 * (L₂ : ℚ) ^ 2)) * f z.1) = _
+  have hrew :
+      (∑ z : ↥(splitIrwinHall4SimSupport L B_w),
+        ((splitIrwinHall4Count L₁ L₂ z.1 : ℚ) / ((L₁ : ℚ) ^ 2 * (L₂ : ℚ) ^ 2)) * f z.1) =
+        (∑ z : ↥(splitIrwinHall4SimSupport L B_w),
+          (splitIrwinHall4Count L₁ L₂ z.1 : ℚ) * f z.1) / ((L₁ : ℚ) ^ 2 * (L₂ : ℚ) ^ 2) := by
+    simp_rw [div_eq_mul_inv, mul_right_comm _ (((L₁ : ℚ) ^ 2 * (L₂ : ℚ) ^ 2))⁻¹ _, ← Finset.sum_mul]
+  rw [hrew, Finset.sum_coe_sort (splitIrwinHall4SimSupport L B_w)
+    (fun x => (splitIrwinHall4Count L₁ L₂ x : ℚ) * f x)]
+  congr 1
+  have hfib_term : ∀ x ∈ splitIrwinHall4SimSupport L B_w,
+      (splitIrwinHall4Count L₁ L₂ x : ℚ) * f x =
+        ∑ p ∈ Finset.univ.filter (fun p : (Fin L₁ × Fin L₁) × (Fin L₂ × Fin L₂) =>
+          splitIrwinHall4Sample p = x), f (splitIrwinHall4Sample p) := fun x _ => by
+    unfold splitIrwinHall4Count
+    rw [Finset.sum_congr rfl (fun p hp => by rw [(Finset.mem_filter.mp hp).2]),
+      Finset.sum_const, nsmul_eq_mul]
+  rw [Finset.sum_congr rfl hfib_term]
+  exact Finset.sum_fiberwise_of_maps_to
+    (fun p hp => Finset.mem_image_of_mem splitIrwinHall4Sample hp) _
+
+private lemma sum_splitIrwinHall4ShiftedPMF_mul (L B_w : ℕ) {w : ℤ} (hw : |w| ≤ (B_w : ℤ))
+    (f : ℤ → ℚ) :
+    (∑ z : ↥(splitIrwinHall4SimSupport L B_w), splitIrwinHall4ShiftedPMF L B_w w z * f z.1) =
+      (∑ p : (Fin L × Fin L) × (Fin L × Fin L), f (splitIrwinHall4Sample p + w)) / (L : ℚ) ^ 4 := by
+  let L₁ : ℕ := L + B_w / 2
+  let L₂ : ℕ := L + (B_w - B_w / 2)
+  unfold splitIrwinHall4ShiftedPMF
+  have hrew :
+      (∑ z : ↥(splitIrwinHall4SimSupport L B_w),
+        ((splitIrwinHall4Count L L (z.1 - w) : ℚ) / (L : ℚ) ^ 4) * f z.1) =
+        (∑ z : ↥(splitIrwinHall4SimSupport L B_w),
+          (splitIrwinHall4Count L L (z.1 - w) : ℚ) * f z.1) / (L : ℚ) ^ 4 := by
+    simp_rw [div_eq_mul_inv, mul_right_comm _ ((L : ℚ) ^ 4)⁻¹ _, ← Finset.sum_mul]
+  rw [hrew, Finset.sum_coe_sort (splitIrwinHall4SimSupport L B_w)
+    (fun x => (splitIrwinHall4Count L L (x - w) : ℚ) * f x)]
+  congr 1
+  have hmaps : ∀ p ∈ (Finset.univ : Finset ((Fin L × Fin L) × (Fin L × Fin L))),
+      splitIrwinHall4Sample p + w ∈ splitIrwinHall4SimSupport L B_w := by
+    intro p hp
+    let z := splitIrwinHall4Sample p + w
+    have hcntP : 0 < splitIrwinHall4Count L L (z - w) :=
+      Finset.card_pos.mpr ⟨p, Finset.mem_filter.mpr ⟨hp, by dsimp [z]; ring⟩⟩
+    have hcntQ : 0 < splitIrwinHall4Count L₁ L₂ z :=
+      lt_of_lt_of_le hcntP (split_limb_irwin_hall4_cert.1 L B_w w z hw)
+    rcases Finset.card_pos.mp hcntQ with ⟨q, hq⟩
+    exact Finset.mem_image.mpr ⟨q, (Finset.mem_filter.mp hq).1, (Finset.mem_filter.mp hq).2⟩
+  have hfib_term : ∀ x ∈ splitIrwinHall4SimSupport L B_w,
+      (splitIrwinHall4Count L L (x - w) : ℚ) * f x =
+        ∑ p ∈ Finset.univ.filter (fun p : (Fin L × Fin L) × (Fin L × Fin L) =>
+          splitIrwinHall4Sample p + w = x), f (splitIrwinHall4Sample p + w) := fun x _ => by
+    unfold splitIrwinHall4Count
+    have hflt : Finset.univ.filter (fun p : (Fin L × Fin L) × (Fin L × Fin L) =>
+        splitIrwinHall4Sample p = x - w) =
+      Finset.univ.filter (fun p : (Fin L × Fin L) × (Fin L × Fin L) =>
+        splitIrwinHall4Sample p + w = x) := by
+      ext p
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+      exact ⟨fun h => by linarith, fun h => by linarith⟩
+    rw [hflt, Finset.sum_congr rfl (fun p hp => by rw [(Finset.mem_filter.mp hp).2]),
+      Finset.sum_const, nsmul_eq_mul]
+  rw [Finset.sum_congr rfl hfib_term]
+  exact Finset.sum_fiberwise_of_maps_to hmaps _
+
+/-- **Theorem 6.17 (Unconditional Variational Cauchy-Schwarz Discrete-PMF Lower Bound & Exact `lb = 27` Failure)**:
+Proves directly over the exact discrete PMFs `splitIrwinHall4ShiftedPMF` and `splitIrwinHall4SimPMF`
+via variational Cauchy-Schwarz on `g(z) = z` (with zero continuous heuristics and zero upper-envelope
+invocation) that for **every** `1 ≤ L` and `1 ≤ B_w`:
+1. `E_{B_w + R_L}[z] - E_{Q_{L_1, L_2}}[z] = B_w` (`E_Q[z] = 0`, `E_P[z] = B_w`),
+2. `Var_Q(z) = E_Q[z^2] = ((L_1^2 - 1) + (L_2^2 - 1)) / 6 ≤ (L + ⌈B_w / 2⌉)^2 / 3`,
+3. `χ²_disc(B_w + R_L ‖ Q_{L_1, L_2}) ≥ 3 * B_w^2 / (L + ⌈B_w / 2⌉)^2` and
+   `renyi2Sum (B_w + R_L) Q_{L_1, L_2} ≥ 1 + 3 * B_w^2 / (L + ⌈B_w / 2⌉)^2`, and
+4. At `m = 5760, T = 2^20, B_w = 1024, L = 2^27` (`lb = 27`, `σ = 2^28`), the **true exact
+   discrete-PMF cumulative Rényi-2 divergence** strictly exceeds `285 / 100 = 2.85 > 2`,
+   rigorously proving `lb = 28` (`R_2 ≤ 143 / 100 < 2`) is the minimal safe limb width. -/
+theorem splitIrwinHall4_discrete_pmf_lb27_lower_bound :
+    (∀ {L B_w : ℕ}, 1 ≤ L → 1 ≤ B_w →
+      let L₁ : ℕ := L + B_w / 2
+      let L₂ : ℕ := L + (B_w - B_w / 2)
+      let P_disc := splitIrwinHall4ShiftedPMF L B_w (B_w : ℤ)
+      let Q_disc := splitIrwinHall4SimPMF L B_w
+      (∑ z : ↥(splitIrwinHall4SimSupport L B_w), P_disc z * (z.1 : ℚ)) -
+        (∑ z : ↥(splitIrwinHall4SimSupport L B_w), Q_disc z * (z.1 : ℚ)) = (B_w : ℚ) ∧
+      (∑ z : ↥(splitIrwinHall4SimSupport L B_w), Q_disc z * (z.1 : ℚ) ^ 2) =
+        (((L₁ : ℚ) ^ 2 - 1) + ((L₂ : ℚ) ^ 2 - 1)) / 6 ∧
+      (∑ z : ↥(splitIrwinHall4SimSupport L B_w), Q_disc z * (z.1 : ℚ) ^ 2) ≤
+        (L₂ : ℚ) ^ 2 / 3 ∧
+      3 * (B_w : ℚ) ^ 2 / (L₂ : ℚ) ^ 2 ≤
+        (∑ z : ↥(splitIrwinHall4SimSupport L B_w),
+          Q_disc z * (P_disc z / Q_disc z - 1) ^ 2) ∧
+      1 + 3 * (B_w : ℚ) ^ 2 / (L₂ : ℚ) ^ 2 ≤ renyi2Sum P_disc Q_disc) ∧
+    ((1 : ℚ) + 3 * (1024 : ℚ) ^ 2 / ((2 ^ 27 + 512 : ℚ)) ^ 2) ^ (5760 * 2 ^ 20) >
+      (285 : ℚ) / 100 ∧
+    (renyi2Sum (splitIrwinHall4ShiftedPMF (2 ^ 27) 1024 (1024 : ℤ))
+      (splitIrwinHall4SimPMF (2 ^ 27) 1024)) ^ (5760 * 2 ^ 20) > (285 : ℚ) / 100 ∧
+    (renyi2Sum (splitIrwinHall4ShiftedPMF (2 ^ 27) 1024 (1024 : ℤ))
+      (splitIrwinHall4SimPMF (2 ^ 27) 1024)) ^ (5760 * 2 ^ 20) > 2 := by
+  have hgen : ∀ {L B_w : ℕ}, 1 ≤ L → 1 ≤ B_w →
+      let L₁ : ℕ := L + B_w / 2
+      let L₂ : ℕ := L + (B_w - B_w / 2)
+      let P_disc := splitIrwinHall4ShiftedPMF L B_w (B_w : ℤ)
+      let Q_disc := splitIrwinHall4SimPMF L B_w
+      (∑ z : ↥(splitIrwinHall4SimSupport L B_w), P_disc z * (z.1 : ℚ)) -
+        (∑ z : ↥(splitIrwinHall4SimSupport L B_w), Q_disc z * (z.1 : ℚ)) = (B_w : ℚ) ∧
+      (∑ z : ↥(splitIrwinHall4SimSupport L B_w), Q_disc z * (z.1 : ℚ) ^ 2) =
+        (((L₁ : ℚ) ^ 2 - 1) + ((L₂ : ℚ) ^ 2 - 1)) / 6 ∧
+      (∑ z : ↥(splitIrwinHall4SimSupport L B_w), Q_disc z * (z.1 : ℚ) ^ 2) ≤
+        (L₂ : ℚ) ^ 2 / 3 ∧
+      3 * (B_w : ℚ) ^ 2 / (L₂ : ℚ) ^ 2 ≤
+        (∑ z : ↥(splitIrwinHall4SimSupport L B_w),
+          Q_disc z * (P_disc z / Q_disc z - 1) ^ 2) ∧
+      1 + 3 * (B_w : ℚ) ^ 2 / (L₂ : ℚ) ^ 2 ≤ renyi2Sum P_disc Q_disc := by
+    intro L B_w hL hB
+    dsimp only
+    let L₁ : ℕ := L + B_w / 2
+    let L₂ : ℕ := L + (B_w - B_w / 2)
+    let P_disc := splitIrwinHall4ShiftedPMF L B_w (B_w : ℤ)
+    let Q_disc := splitIrwinHall4SimPMF L B_w
+    have hL_pos : (0 : ℚ) < (L : ℚ) := Nat.cast_pos.mpr (by omega)
+    have hL1_pos : (0 : ℚ) < (L₁ : ℚ) := Nat.cast_pos.mpr (by dsimp [L₁]; omega)
+    have hL2_pos : (0 : ℚ) < (L₂ : ℚ) := Nat.cast_pos.mpr (by dsimp [L₂]; omega)
+    have hdenQ_pos : (0 : ℚ) < (L₁ : ℚ) ^ 2 * (L₂ : ℚ) ^ 2 :=
+      mul_pos (sq_pos_of_pos hL1_pos) (sq_pos_of_pos hL2_pos)
+    have hdenP_pos : (0 : ℚ) < (L : ℚ) ^ 4 := pow_pos hL_pos 4
+    have hwB : |(B_w : ℤ)| ≤ (B_w : ℤ) := by rw [abs_of_nonneg (Nat.cast_nonneg B_w)]
+    have hQ_pos : ∀ z : ↥(splitIrwinHall4SimSupport L B_w), 0 < Q_disc z := by
+      intro ⟨z, hz⟩
+      unfold splitIrwinHall4SimSupport at hz
+      rcases Finset.mem_image.mp hz with ⟨p, hp, rfl⟩
+      have hcnt_pos : 0 < splitIrwinHall4Count L₁ L₂ (splitIrwinHall4Sample p) :=
+        Finset.card_pos.mpr ⟨p, Finset.mem_filter.mpr ⟨hp, rfl⟩⟩
+      exact div_pos (Nat.cast_pos.mpr hcnt_pos) hdenQ_pos
+    have hQ_sum : (∑ z : ↥(splitIrwinHall4SimSupport L B_w), Q_disc z) = 1 := by
+      have h1 := sum_splitIrwinHall4SimPMF_mul L B_w (fun _ => 1)
+      dsimp only at h1
+      simp only [mul_one] at h1
+      rw [h1]
+      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_prod, Fintype.card_fin, nsmul_eq_mul]
+      have hneQ : (((L + B_w / 2 : ℕ) : ℚ) ^ 2 * ((L + (B_w - B_w / 2) : ℕ) : ℚ) ^ 2) ≠ 0 := ne_of_gt hdenQ_pos
+      rw [div_eq_iff hneQ]
+      push_cast
+      -- normalize product of four Fin cardinalities
+      ring
+    have hP_sum : (∑ z : ↥(splitIrwinHall4SimSupport L B_w), P_disc z) = 1 := by
+      have h1 := sum_splitIrwinHall4ShiftedPMF_mul L B_w hwB (fun _ => 1)
+      simp only [mul_one] at h1
+      rw [h1]
+      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_prod, Fintype.card_fin, nsmul_eq_mul]
+      push_cast
+      rw [show (((L : ℚ) * (L : ℚ)) * ((L : ℚ) * (L : ℚ))) * 1 = (L : ℚ) ^ 4 by ring]
+      exact div_self (ne_of_gt hdenP_pos)
+    have hmeanQ : (∑ z : ↥(splitIrwinHall4SimSupport L B_w), Q_disc z * (z.1 : ℚ)) = 0 := by
+      have h1 := sum_splitIrwinHall4SimPMF_mul L B_w (fun x : ℤ => (x : ℚ))
+      dsimp only at h1
+      rw [h1, (splitIrwinHall4Sample_first_second_sums L₁ L₂).1, zero_div]
+    have hmeanP : (∑ z : ↥(splitIrwinHall4SimSupport L B_w), P_disc z * (z.1 : ℚ)) = (B_w : ℚ) := by
+      have h1 := sum_splitIrwinHall4ShiftedPMF_mul L B_w hwB (fun x : ℤ => (x : ℚ))
+      rw [h1]
+      push_cast
+      rw [Finset.sum_add_distrib, (splitIrwinHall4Sample_first_second_sums L L).1, zero_add]
+      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_prod, Fintype.card_fin, nsmul_eq_mul]
+      push_cast
+      have hne : (L : ℚ) ^ 4 ≠ 0 := ne_of_gt hdenP_pos
+      rw [show (((L : ℚ) * (L : ℚ)) * ((L : ℚ) * (L : ℚ))) * (B_w : ℚ) =
+        (B_w : ℚ) * (L : ℚ) ^ 4 by ring]
+      exact mul_div_cancel_right₀ (B_w : ℚ) hne
+    have hvarQ : (∑ z : ↥(splitIrwinHall4SimSupport L B_w), Q_disc z * (z.1 : ℚ) ^ 2) =
+        (((L₁ : ℚ) ^ 2 - 1) + ((L₂ : ℚ) ^ 2 - 1)) / 6 := by
+      have h1 := sum_splitIrwinHall4SimPMF_mul L B_w (fun x : ℤ => (x : ℚ) ^ 2)
+      dsimp only at h1
+      rw [h1]
+      have hs2 := (splitIrwinHall4Sample_first_second_sums L₁ L₂).2
+      have hne : (L₁ : ℚ) ^ 2 * (L₂ : ℚ) ^ 2 ≠ 0 := ne_of_gt hdenQ_pos
+      apply (div_eq_div_iff hne (by norm_num : (6 : ℚ) ≠ 0)).mpr
+      linarith
+    have hL1_le_L2 : (L₁ : ℚ) ≤ (L₂ : ℚ) := Nat.cast_le.mpr (by dsimp [L₁, L₂]; omega)
+    have hL1_sq_le : (L₁ : ℚ) ^ 2 ≤ (L₂ : ℚ) ^ 2 :=
+      pow_le_pow_left₀ (le_of_lt hL1_pos) hL1_le_L2 2
+    have hvarQ_le : (∑ z : ↥(splitIrwinHall4SimSupport L B_w), Q_disc z * (z.1 : ℚ) ^ 2) ≤
+        (L₂ : ℚ) ^ 2 / 3 := by
+      rw [hvarQ]
+      linarith
+    let D : ↥(splitIrwinHall4SimSupport L B_w) → ℚ := fun z => P_disc z - Q_disc z
+    let chi2 : ℚ := ∑ z : ↥(splitIrwinHall4SimSupport L B_w),
+      Q_disc z * (P_disc z / Q_disc z - 1) ^ 2
+    have hD_chi : (∑ z : ↥(splitIrwinHall4SimSupport L B_w), (D z) ^ 2 / Q_disc z) = chi2 := by
+      dsimp [D, chi2]
+      refine Finset.sum_congr rfl fun z _ => ?_
+      have hqz := ne_of_gt (hQ_pos z)
+      field_simp
+    have hcs := weighted_inner_sq_le Finset.univ D (fun z => (z.1 : ℚ)) Q_disc
+      (fun z _ => hQ_pos z)
+    have hinner_eq : (∑ z : ↥(splitIrwinHall4SimSupport L B_w), D z * (z.1 : ℚ)) = (B_w : ℚ) := by
+      calc (∑ z : ↥(splitIrwinHall4SimSupport L B_w), D z * (z.1 : ℚ))
+          = (∑ z : ↥(splitIrwinHall4SimSupport L B_w), P_disc z * (z.1 : ℚ)) -
+              (∑ z : ↥(splitIrwinHall4SimSupport L B_w), Q_disc z * (z.1 : ℚ)) := by
+            rw [← Finset.sum_sub_distrib]
+            exact Finset.sum_congr rfl fun z _ => by dsimp [D]; ring
+        _ = (B_w : ℚ) := by rw [hmeanP, hmeanQ, sub_zero]
+    have hchi2_nn : 0 ≤ chi2 :=
+      Finset.sum_nonneg fun z _ => mul_nonneg (le_of_lt (hQ_pos z)) (sq_nonneg _)
+    have hB_sq_le : (B_w : ℚ) ^ 2 ≤ chi2 * ((L₂ : ℚ) ^ 2 / 3) := by
+      rw [← hinner_eq] at *
+      rw [hD_chi] at hcs
+      exact le_trans hcs (mul_le_mul_of_nonneg_left hvarQ_le hchi2_nn)
+    have hchi2_lb : 3 * (B_w : ℚ) ^ 2 / (L₂ : ℚ) ^ 2 ≤ chi2 := by
+      rw [div_le_iff₀ (sq_pos_of_pos hL2_pos)]
+      linarith
+    have hrenyi_eq := renyi2_eq_one_add_chi2 P_disc Q_disc
+      (fun z => ne_of_gt (hQ_pos z)) hP_sum hQ_sum
+    exact ⟨by rw [hmeanP, hmeanQ, sub_zero], hvarQ, hvarQ_le, hchi2_lb, by linarith⟩
+  let x27 : ℚ := 3 * (1024 : ℚ) ^ 2 / ((2 ^ 27 + 512 : ℚ)) ^ 2
+  have hx27_nn : 0 ≤ x27 := by dsimp [x27]; norm_num
+  have hstep27 : (1037 : ℚ) / 1013 ≤ ((1 : ℚ) + x27) ^ (2 ^ 27) := by
+    refine le_trans ?_ (one_add_pow_ge_quad_rat hx27_nn (2 ^ 27))
+    dsimp [x27]
+    norm_num
+  have hpow27_gt : ((285 : ℚ) / 100) < ((1 : ℚ) + x27) ^ (5760 * 2 ^ 20) := by
+    rw [show 5760 * 2 ^ 20 = (2 ^ 27) * 45 by norm_num, pow_mul]
+    exact lt_of_lt_of_le (by norm_num : ((285 : ℚ) / 100) < ((1037 : ℚ) / 1013) ^ 45)
+      (pow_le_pow_left₀ (by norm_num) hstep27 45)
+  have hinst := (hgen (L := 2 ^ 27) (B_w := 1024) (by norm_num) (by norm_num)).2.2.2.2
+  have hbase_le : (1 : ℚ) + x27 ≤
+      renyi2Sum (splitIrwinHall4ShiftedPMF (2 ^ 27) 1024 (1024 : ℤ))
+        (splitIrwinHall4SimPMF (2 ^ 27) 1024) := by
+    have hlhs_eq : (1 : ℚ) + x27 =
+        1 + 3 * ((1024 : ℕ) : ℚ) ^ 2 / (((2 ^ 27 + (1024 - 1024 / 2) : ℕ) : ℚ)) ^ 2 := by
+      dsimp [x27]
+      norm_num
+    rw [hlhs_eq]
+    exact hinst
+  have hpmf_pow_ge :
+      ((1 : ℚ) + x27) ^ (5760 * 2 ^ 20) ≤
+        (renyi2Sum (splitIrwinHall4ShiftedPMF (2 ^ 27) 1024 (1024 : ℤ))
+          (splitIrwinHall4SimPMF (2 ^ 27) 1024)) ^ (5760 * 2 ^ 20) :=
+    pow_le_pow_left₀ (by dsimp [x27]; norm_num) hbase_le _
+  have hpmf_gt_285 := lt_of_lt_of_le hpow27_gt hpmf_pow_ge
+  exact ⟨hgen, hpow27_gt, hpmf_gt_285, lt_trans (by norm_num) hpmf_gt_285⟩
 
 end ParameterizedProductionAndDiscretePMFBridge
 

@@ -2,11 +2,11 @@ cff-version: 1.2.0
 message: "If you use ArcheLat in academic research, cryptographic engineering, or zero-knowledge proof standardization, please cite it using the metadata below. Dual-licensed under Apache-2.0 OR MIT (see LICENSE-APACHE and LICENSE-MIT)."
 title: "ArcheLat: Machine-Verified Cyclotomic Lattice Folding — Splitting Obstructions, Tight Spectral Challenge Sets, Unconditional Discrete Renyi-2 Blind Folding, and Negacyclic Coefficient-NTT Bridges"
 type: software
-version: "1.1.0"
-date-released: "2026-12-25"
+version: "1.2.0"
+date-released: "2026-12-26"
 repository-code: "https://github.com/arche-research/arche-lat"
 url: "https://github.com/arche-research/arche-lat"
-doi: "10.5281/zenodo.25324727"
+doi: "10.5281/zenodo.25324726"
 license: Apache-2.0
 authors:
   - family-names: "Dong"
@@ -25,26 +25,32 @@ keywords:
   - "Lean 4"
   - "formal verification"
 abstract: >-
-  Clean-room pure-integer and pure-rational Lean 4.36.0 formalization (19,265 LOC across 15 .lean
-  files, 155/155 foundationally audited public / 345 public / 608 total theorems and lemmas,
-  anchored by 21 pure-Init zero-import [] bare-kernel theorems across 4 standalone modules totaling
-  5,151 LOC) and companion zero-dependency #![no_std], #![forbid(unsafe_code)] Rust prover/verifier
-  reference engine (arche-lat-core, 8,966 .rs LOC = 5,577 src/ + 3,389 tests/, verified under ARM64
-  --emit=asm disassembly with 9/9 secret-consuming prover kernels at 0 forward conditional branches
-  and 16-arm Q80.48 Ville constant-time e-processes across 8/8 negative suites plus 1/1 positive
-  sabotage control) for power-of-two cyclotomic lattice folding over Z[X]/(X^d + 1) and
-  (Z/qZ)[X]/(X^d + 1). Formalizes exact l_1-to-l_inf, pure-Z iterated Gelfand, and zero-axiom
-  Gershgorin spectral bounds, the universal q < 2^d full-splitting zero-divisor obstruction and
-  weight-4 KoalaBear (p = 2,130,706,433) collision alongside degree-8 cyclotomic irreducibility for
-  q == 17 (mod 32) and unconditional unit invertibility on C_{64,47} for Lucas-certified primes
+  Clean-room pure-integer and pure-rational Lean 4.36.0 formalization (21,275 net LOC across
+  15 .lean files, 165/165 foundationally audited public theorems out of 355 public theorem
+  declarations; 464 line-start public / 649 total theorem+lemma declarations, plus 18 inline
+  @[simp] lemma helpers = 482 / 667 overall, anchored by 28 pure-Init zero-import []
+  bare-kernel audited theorems and 201 public theorem declarations across 4 standalone modules
+  totaling 6,423 LOC) and companion zero-dependency #![no_std], #![forbid(unsafe_code)] Rust
+  prover/verifier reference engine (arche-lat-core, 9,287 net .rs LOC = 5,606 src/ + 3,681
+  tests/, 9 test functions across 2 test suites, verified under ARM64 --emit=asm disassembly
+  with 9/9 secret-consuming prover kernels at 0 forward conditional branches and 16-arm Q80.48
+  Ville constant-time e-processes across 8/8 negative timing harnesses plus 1/1 positive
+  sabotage control)
+  for power-of-two cyclotomic lattice folding over Z[X]/(X^d + 1) and (Z/qZ)[X]/(X^d + 1).
+  Formalizes exact l_1-to-l_inf, pure-Z iterated Gelfand, and zero-axiom Gershgorin spectral
+  bounds, the universal q < 2^d full-splitting zero-divisor obstruction and weight-4 KoalaBear
+  (p = 2,130,706,433) collision alongside degree-8 cyclotomic irreducibility for q == 17
+  (mod 32) and unconditional unit invertibility on C_{64,47} for Lucas-certified primes
   Q48/Q50/Q60, IsUnit-free relaxed 2-fork and arity-independent coordinate-wise (L + 1)-fork
-  extraction, bit-free monomial-table range extraction, tight >128-bit challenge sets C_{64,47},
-  C_{64,47}^spec, and C_{128,31} with kernel-verified DP/SampleInBall uniformity, unconditional
-  split-limb discrete-PMF Renyi-2 blind folding (39.00 KiB / 55.45 ms Terminal IVC at k = 4, 4.31x
-  smaller than matched-security Statistical HVZK; 104.06 KiB / 145.92 ms Per-Round PCD at k = 6,
-  2.77x smaller; 124.69 KiB / 169.79 ms High-Margin PCD at k = 7, 2.42x smaller) with < 2^-399
-  discrete-product MGF concentration and H = 6,039,797,760 adaptive Doob/Ville PCD optional
-  stopping, hardware-exact i128/u128/Barrett fixed-width certificates, an 8/8-gate fail-closed
-  executable folding verifier, and the adaptive two-round (3N - 3)/|F| Northstar univariate
-  negacyclic Coefficient <-> NTT sumcheck bridge over kernel-inhabited Rabin-certified KoalaBear
-  degree-12 extension fields.
+  extraction, bit-free monomial-table range extraction (generalized across k in {4, 5, 6, 7}),
+  tight >128-bit challenge sets C_{64,47}, C_{64,47}^spec, and C_{128,31} with kernel-verified
+  DP/SampleInBall uniformity, unconditional split-limb discrete-PMF Renyi-2 blind folding
+  (dual B_digits / B_commit^(+2) sizes: 39.00/58.50 KiB Terminal IVC at k = 4, 104.06/138.75 KiB
+  Per-Round PCD at k = 6, 124.69/160.31 KiB High-Margin PCD at k = 7; warmed-up Apple M3 Max
+  medians 73.72 / 171.83 / 212.44 ms with vm=false) with < 2^-399 discrete-product MGF
+  concentration, 4-constant Core-SVP sensitivity analysis, H = 6,039,797,760 adaptive Doob/Ville
+  PCD optional stopping with stopped-tree Cauchy-Schwarz event transfer, hardware-exact
+  i128/u128/Barrett fixed-width certificates, an 8/8-gate fail-closed executable folding
+  verifier, and the adaptive two-round (3N - 3)/|F| Northstar univariate negacyclic
+  Coefficient <-> NTT sumcheck bridge over kernel-inhabited Rabin-certified KoalaBear
+  degree-12 extension fields (92 us to 6.98 ms prove, 126 us to 7.93 ms verify).

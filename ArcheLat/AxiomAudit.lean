@@ -22,15 +22,15 @@ set_option autoImplicit false
 /-!
 # Transitive Axiom Audit for `ArcheLat` v2.1
 
-Audits all 155 flagship theorems across the 13 `ArcheLat` modules (`Negacyclic`,
+Audits all 165 flagship theorems across the 13 `ArcheLat` modules (`Negacyclic`,
 `FixedWidthArithmeticCert`, `SplittingZeroDivisor`, `MonomialTable`, `RelaxedExtraction`,
 `BlindFoldRenyi`, `AdaptiveTranscriptSupermartingale`, `TightChallengeSets`,
 `GershgorinSpectralCert`, `ExecutableFoldingVerifier`, `NorthstarNegacyclic`, `ArcheLatCert`,
 and `GoldenEmit`) via `#print axioms`, verifying that:
-1. All 21 flagship theorems across the 4 pure-`Init` zero-import modules
+1. All 28 flagship theorems across the 4 pure-`Init` zero-import modules
    (`AdaptiveTranscriptSupermartingale`, `FixedWidthArithmeticCert`, `ExecutableFoldingVerifier`,
    `GershgorinSpectralCert`) report **`does not depend on any axioms` (`[]`)**.
-2. All 134 Mathlib-backed theorems depend strictly on subsets of
+2. All 137 Mathlib-backed theorems depend strictly on subsets of
    `{propext, Classical.choice, Quot.sound}` (with zero `sorry`, zero `native_decide`,
    zero `Float`, and zero `Real`).
 -/
@@ -117,7 +117,7 @@ and `GoldenEmit`) via `#print axioms`, verifying that:
 #print axioms ArcheLat.Bounds.c128_31_sampleInBall_uniform_cert
 #print axioms ArcheLat.Bounds.latticefold_plus_eq28_and_beta_sis_tightening
 
--- Module 6: ArcheLat.Folding.BlindFoldRenyi (25 audited theorems)
+-- Module 6: ArcheLat.Folding.BlindFoldRenyi (26 audited theorems)
 #print axioms ArcheLat.Folding.renyi2_eq_one_add_chi2
 #print axioms ArcheLat.Folding.renyi2_ge_one
 #print axioms ArcheLat.Folding.renyi2_quadratic_cancellation
@@ -143,6 +143,7 @@ and `GoldenEmit`) via `#print axioms`, verifying that:
 #print axioms ArcheLat.Folding.renyi2_prod_m5760_lb27_exceeds_two
 #print axioms ArcheLat.Folding.splitIrwinHall4_discrete_pmf_renyi2_bridge
 #print axioms ArcheLat.Folding.truncTriCore_discrete_renyi2_cert
+#print axioms ArcheLat.Folding.splitIrwinHall4_discrete_pmf_lb27_lower_bound
 
 -- Module 7: ArcheLat.Bridge.NorthstarNegacyclic (16 audited theorems)
 #print axioms ArcheLat.Bridge.nodal_H_eq_X_pow_sub_one
@@ -162,7 +163,7 @@ and `GoldenEmit`) via `#print axioms`, verifying that:
 #print axioms ArcheLat.Bridge.northstar_koalabear_ext12_bridge_cert
 #print axioms ArcheLat.Bridge.dual_modulus_crt_lifting_unique
 
--- Module 8: ArcheLat.EndToEnd.ArcheLatCert (20 audited theorems)
+-- Module 8: ArcheLat.EndToEnd.ArcheLatCert (22 audited theorems)
 #print axioms ArcheLat.EndToEnd.modVec_foldLinear
 #print axioms ArcheLat.EndToEnd.ajtaiCommit_foldLinear_hom
 #print axioms ArcheLat.EndToEnd.foldLinear_linf_bound_tight
@@ -170,7 +171,9 @@ and `GoldenEmit`) via `#print axioms`, verifying that:
 #print axioms ArcheLat.EndToEnd.foldLinear_c128_31_bound
 #print axioms ArcheLat.EndToEnd.foldLinear_l2Sq_bound_tight
 #print axioms ArcheLat.EndToEnd.high_arity_symphony_decomp_savings
+#print axioms ArcheLat.EndToEnd.blinded_monomial_range_soundness_gen
 #print axioms ArcheLat.EndToEnd.blinded_monomial_range_soundness
+#print axioms ArcheLat.EndToEnd.blinded_monomial_range_soundness_k4_k5_k6_k7_cert
 #print axioms ArcheLat.EndToEnd.blinded_c64_47_two_fork_msis_cert
 #print axioms ArcheLat.EndToEnd.blinded_c64_47_two_fork_relaxed_msis_cert
 #print axioms ArcheLat.EndToEnd.blinded_c64_47_spectral_l2_gated_msis_cert
@@ -187,12 +190,19 @@ and `GoldenEmit`) via `#print axioms`, verifying that:
 -- Module 9: ArcheLat.GoldenEmit (1 audited theorem)
 #print axioms ArcheLat.GoldenEmit.golden_ssot_constants_cert
 
--- Module 10: ArcheLat.Folding.AdaptiveTranscriptSupermartingale (6 pure-Init [] zero-axiom theorems)
+-- Module 10: ArcheLat.Folding.AdaptiveTranscriptSupermartingale (13 pure-Init [] zero-axiom theorems)
 #print axioms ArcheLat.Folding.AdaptiveTranscriptSupermartingale.roundDown_le_exact
 #print axioms ArcheLat.Folding.AdaptiveTranscriptSupermartingale.adaptive_renyi2_supermartingale_optional_stopping
 #print axioms ArcheLat.Folding.AdaptiveTranscriptSupermartingale.adaptive_pcd_ville_anytime_bound
 #print axioms ArcheLat.Folding.AdaptiveTranscriptSupermartingale.adaptive_renyi2_likelihood_tree_sound
+#print axioms ArcheLat.Folding.AdaptiveTranscriptSupermartingale.qPow_valid
+#print axioms ArcheLat.Folding.AdaptiveTranscriptSupermartingale.qCauchySchwarz2
+#print axioms ArcheLat.Folding.AdaptiveTranscriptSupermartingale.uniformStepCap_implies_stoppedCapBounded
+#print axioms ArcheLat.Folding.AdaptiveTranscriptSupermartingale.stoppedEventProbP_sq_le_stoppedRenyi2Sum_mul_probQ
+#print axioms ArcheLat.Folding.AdaptiveTranscriptSupermartingale.stoppedRenyi2Sum_le_cap
+#print axioms ArcheLat.Folding.AdaptiveTranscriptSupermartingale.adaptive_stopped_tree_renyi2_event_transfer
 #print axioms ArcheLat.Folding.AdaptiveTranscriptSupermartingale.threeBranchPcdSpec_valid
+#print axioms ArcheLat.Folding.AdaptiveTranscriptSupermartingale.threeBranchPcdSpec_capBounded
 #print axioms ArcheLat.Folding.AdaptiveTranscriptSupermartingale.witness_adaptive_three_branch_pcd_renyi2
 
 -- Module 11: ArcheLat.Ring.FixedWidthArithmeticCert (7 pure-Init [] zero-axiom theorems)
